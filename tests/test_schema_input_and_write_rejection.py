@@ -181,8 +181,9 @@ def test_a_json_schema_using_objects_as_an_annotation_keeps_the_json_schema_rout
 )
 def test_xmd_signed_by_its_version_one_object_with_fields_or_both_its_maps_is_sent_as_xmd(api, client, schema):
     """A document with ``xmd_version``, one whose object types include one with ``fields``, or one giving both
-    ``objects`` and ``relations``, is XMD, as the wire shows: an object still missing its ``fields`` gets XMD's own
-    error for that object, not the JSON Schema converter's."""
+    ``objects`` and ``relations``, is routed as XMD, as the request shows: an object still missing its ``fields`` goes
+    to XMD's own validation of it, not to the JSON Schema converter. The stub answers 201, so this checks the routing,
+    not what the server answers."""
     route = _instance_created(api)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
@@ -259,6 +260,44 @@ def test_xmd_written_as_json_holding_a_lone_surrogate_is_refused_before_any_requ
         warnings.simplefilter("error")
         with pytest.raises(ValueError, match="unpaired UTF-16 surrogate"):
             getattr(client.admin, call)(*args)
+
+
+@pytest.mark.parametrize("call", ["create_instance", "update_instance_schema", "dry_run_migration"])
+def test_a_lone_surrogate_beside_a_number_past_a_floats_range_is_still_refused(api, client, call):
+    """The refusal is the lone surrogate's whatever else the document holds: a number JSON cannot write back beside it
+    does not send the text by the JSON Schema route."""
+    text = (
+        '{"objects": {"Gauge": {"description": "a\\ud800b", '
+        '"fields": {"reading": {"type": "float", "x-limit": 1e400}}}}, "relations": {}}'
+    )
+    target = CLUSTER_ID if call == "create_instance" else INSTANCE_ID
+    args = (target, "inst", text, SchemaType.JSON) if call == "create_instance" else (target, text, SchemaType.JSON)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(ValueError, match="unpaired UTF-16 surrogate"):
+            getattr(client.admin, call)(*args)
+
+
+_OBJECTLESS = [{"objects": {}, "relations": {}}, {"xmd_version": "v1"}]
+_OBJECTLESS_IDS = ["both maps empty", "a version alone"]
+
+
+@pytest.mark.parametrize("call", ["update_instance_schema", "dry_run_migration"])
+@pytest.mark.parametrize("schema", _OBJECTLESS, ids=_OBJECTLESS_IDS)
+def test_a_schema_update_or_its_dry_run_refuses_an_xmd_schema_with_no_object_type(api, client, schema, call):
+    """An instance's schema needs an object type, so a target with none is refused before any request; a create sends
+    it, and the server answers that itself (the empty schema's own test)."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(ValueError, match="no object type"):
+            getattr(client.admin, call)(INSTANCE_ID, json.dumps(schema), SchemaType.JSON)
+
+
+@pytest.mark.parametrize("call", ["update_instance_schema", "dry_run_migration"])
+@pytest.mark.parametrize("schema", _OBJECTLESS, ids=_OBJECTLESS_IDS)
+async def test_the_async_update_and_dry_run_refuse_an_xmd_schema_with_no_object_type(api, async_client, schema, call):
+    with pytest.raises(ValueError, match="no object type"):
+        await getattr(async_client.admin, call)(INSTANCE_ID, json.dumps(schema), SchemaType.JSON)
 
 
 @pytest.mark.parametrize("text", _UNPAIRED, ids=_UNPAIRED_IDS)
