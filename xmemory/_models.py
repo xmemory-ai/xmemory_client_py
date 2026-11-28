@@ -433,12 +433,14 @@ class AsyncWriteResult(BaseModel):
 class WriteError(BaseModel):
     """Why a write failed, as `write_status` reports it.
 
-    ``code`` and ``message`` are the failed write's; ``rejection`` holds the server's structured details when it sends
-    them, as a plain dict, and is ``None`` otherwise.
+    ``code`` and ``message`` are the failed write's. ``details`` are the error's details as the server sent them, such
+    as a quota failure's ``kind``, and ``None`` when it sent none. ``rejection`` holds the server's structured details
+    of a refused write when it sends them (``details["rejection"]``), as a plain dict, and is ``None`` otherwise.
     """
 
     code: str | None = None
     message: str | None = None
+    details: dict[str, Any] | None = None
     rejection: dict[str, Any] | None = None
 
     @model_validator(mode="before")
@@ -1179,24 +1181,9 @@ class _RawApiResponse(BaseModel):
 _JSON_SCHEMA_DEPRECATED = "JSON Schema input is deprecated: send an XMD schema (SchemaType.YML) instead."
 
 
-# Keywords at the root of a JSON Schema, any of which marks a document as one, whatever else it holds: a JSON Schema
-# may use ``objects`` as an annotation of its own.
-_JSON_SCHEMA_ROOT_KEYWORDS = (
-    "$schema",
-    "$id",
-    "type",
-    "properties",
-    "$defs",
-    "definitions",
-    "allOf",
-    "anyOf",
-    "oneOf",
-    "not",
-    "$ref",
-    "if",
-    "then",
-    "else",
-)
+# The root keys an XMD schema has, and the server's XMD model takes no other: a document with any other root key, a
+# JSON Schema's keywords among them, is no XMD schema.
+_XMD_ROOT_KEYS = frozenset({"xmd_version", "title", "description", "objects", "relations"})
 
 
 def _xmd_objects(objects: object) -> bool:
@@ -1209,18 +1196,24 @@ def _xmd_objects(objects: object) -> bool:
 
 
 def _xmd_json(schema_text: str) -> dict[str, Any] | None:
-    """``schema_text`` decoded, when it is an XMD schema written as JSON: a JSON object with a top-level
-    ``xmd_version``, or ``objects`` shaped as XMD's object types, and none of JSON Schema's root keywords. ``None``
-    otherwise, for a document nested too deeply to decode too."""
+    """``schema_text`` decoded, when it is an XMD schema written as JSON: a JSON object whose every root key is one
+    an XMD schema has, with an ``xmd_version`` or ``objects`` shaped as XMD's object types, and whose values JSON can
+    write back. ``None`` otherwise, for a document nested too deeply to decode too."""
     try:
         parsed = json.loads(schema_text)
     except (ValueError, RecursionError):
         return None
-    if not isinstance(parsed, dict) or any(keyword in parsed for keyword in _JSON_SCHEMA_ROOT_KEYWORDS):
+    if not isinstance(parsed, dict) or not parsed.keys() <= _XMD_ROOT_KEYS:
         return None
-    if "xmd_version" in parsed or _xmd_objects(parsed.get("objects")):
-        return parsed
-    return None
+    if "xmd_version" not in parsed and not _xmd_objects(parsed.get("objects")):
+        return None
+    # A value the request could not write back, as ``1e400`` decodes to infinity and an escaped lone surrogate to a
+    # string UTF-8 cannot encode, keeps the text on the route it took before.
+    try:
+        json.dumps(parsed, allow_nan=False, ensure_ascii=False).encode("utf-8")
+    except (ValueError, RecursionError):
+        return None
+    return parsed
 
 
 def build_instance_schema(schema_text: str, schema_type: SchemaType) -> _InstanceSchema:

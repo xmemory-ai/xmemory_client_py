@@ -648,8 +648,9 @@ notes the server attached to the write, each a dict with `code` and `message`
 as the server sent it. The list is empty when it sent none.
 
 A failed write's `write_status` carries `error`, a `WriteError`: its `code` and
-`message` are the failed write's, and its `rejection` holds the server's details
-when it sends them (`None` otherwise). `error` is `None` while the write has not
+`message` are the failed write's, its `details` are the error's details as the
+server sent them, such as a quota failure's `kind`, and its `rejection` holds
+the server's details of a refused write when it sends them (`None` otherwise). `error` is `None` while the write has not
 failed, and can be `None` on a failed write the server stored no code for: read
 `error_detail` then, which is unchanged.
 
@@ -657,12 +658,13 @@ failed, and can be `None` on a failed write the server stored no code for: read
 
 Schemas use the XMD (Xmemory Data Model) format with `objects` and `relations`:
 YAML, or JSON with the same keys. Text passed as `SchemaType.JSON` is sent as
-XMD when its top level is a JSON object with an `xmd_version` key, or with
-`objects` whose values are mappings, at least one of them with `fields`, and
-with none of JSON Schema's root keywords (`$schema`, `$id`, `type`,
-`properties`, `$defs`, `definitions`, `allOf`, `anyOf`, `oneOf`, `not`, `$ref`,
-`if`, `then`, `else`); it is sent as the decoded mapping, so every value
-reaches the schema as JSON gave it. Text passed as `SchemaType.YML` is sent as
+XMD when its top level is a JSON object whose every key is one an XMD schema
+has (`xmd_version`, `title`, `description`, `objects`, `relations`), with an
+`xmd_version` key or with `objects` whose values are mappings, at least one of
+them with `fields`; it is sent as the decoded mapping, so every value reaches
+the schema as JSON gave it. A value the request could not carry back as JSON,
+such as a number past a float's range or a lone surrogate, keeps the text on
+the JSON Schema route. Text passed as `SchemaType.YML` is sent as
 it is, for the server to read as YAML, which refuses JSON indented with tabs:
 pass XMD written as JSON as `SchemaType.JSON`. Any other text passed as
 `SchemaType.JSON` is sent as JSON Schema, which is deprecated: the call emits a

@@ -15,22 +15,24 @@ Schema text sent as XMD when it is XMD, and typed write refusals.
   plain dict, and is `None` otherwise.
 - `warnings` on `WriteResult`, `AsyncWriteResult` and `WriteStatusResult`: the
   notes the server attached to the write, empty when it sent none.
-- `WriteStatusResult.error`, a `WriteError`: a failed write's `code` and
-  `message`, and in `rejection` the server's details when it sends them.
+- `WriteStatusResult.error`, a `WriteError`: a failed write's `code`,
+  `message` and `details`, and in `rejection` the server's details of a refused
+  write when it sends them.
   `None` while the write has not failed, and can be `None` on a failed write
   the server stored no code for; `error_detail` is unchanged.
 
 ### Changed
 
-- An XMD schema written as JSON (a JSON object with a top-level `xmd_version`
-  key, or with `objects` whose values are mappings, at least one of them with
-  `fields`, and with none of JSON Schema's root keywords: `$schema`, `$id`,
-  `type`, `properties`, `$defs`, `definitions`, `allOf`, `anyOf`, `oneOf`,
-  `not`, `$ref`, `if`, `then`, `else`) passed as `SchemaType.JSON` is sent as
+- An XMD schema written as JSON (a JSON object whose every top-level key is
+  one an XMD schema has: `xmd_version`, `title`, `description`, `objects`,
+  `relations`, with an `xmd_version` key or with `objects` whose values are
+  mappings, at least one of them with `fields`) passed as `SchemaType.JSON` is sent as
   XMD by `create_instance`, `update_instance_schema` and `dry_run_migration`, as
   the decoded mapping, so every value reaches the schema as JSON gave it. Text
   passed as `SchemaType.YML` is sent as YML text, as before. A JSON document
-  nested too deeply to decode takes the JSON Schema route, as before.
+  nested too deeply to decode, or holding a value JSON cannot carry back (a
+  number past a float's range, a lone surrogate), takes the JSON Schema route,
+  as before.
 
 ### Deprecated
 
