@@ -688,9 +688,11 @@ has (`xmd_version`, `title`, `description`, `objects`, `relations`), with an
 them with `fields`, or with both `objects` and `relations` given as mappings,
 empty ones included, every value of `objects` a mapping; it is sent as the decoded
 mapping, so every value reaches
-the schema as JSON gave it. A value the request could not carry back as JSON,
-such as a number past a float's range or a lone surrogate, keeps the text on
-the JSON Schema route. Text passed as `SchemaType.YML` is sent as
+the schema as JSON gave it. One whose names or strings hold an unpaired UTF-16
+surrogate, as a character or escaped, raises `ValueError` before any request,
+since xmemory cannot take one. Another value the request could not carry back
+as JSON, such as a number past a float's range, keeps the text on the JSON
+Schema route. Text passed as `SchemaType.YML` is sent as
 it is, for the server to read as YAML, which refuses JSON indented with tabs:
 pass XMD written as JSON as `SchemaType.JSON`. Any other text passed as
 `SchemaType.JSON` is sent as JSON Schema, which is deprecated: the call emits a
