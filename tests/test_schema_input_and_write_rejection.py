@@ -128,7 +128,13 @@ ROOT_KEYWORDS = {
         {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "objects": {}},
         {"$defs": {"label": {"type": "string"}}, "objects": {"source": "CRM"}},
         *({keyword: value, "objects": XMD_OBJECTS} for keyword, value in ROOT_KEYWORDS.items()),
+        {
+            "patternProperties": {"^customer_": {"type": "object", "properties": {"email": {"type": "string"}}}},
+            "objects": {"Entry": {"fields": {"id": {"type": "str"}}, "primary_key": ["id"]}},
+            "relations": {},
+        },
         {"objects": {"source": "CRM"}},
+        {"objects": {**XMD_OBJECTS, "source": "CRM"}},
         {"objects": {"Gadget": {"label": "a mapping without fields"}}},
         {"objects": {}},
         {"title": "Gadget", "description": "Neither objects nor a keyword."},
@@ -138,7 +144,9 @@ ROOT_KEYWORDS = {
         "$schema and type",
         "$defs",
         *(f"{keyword} alone" for keyword in ROOT_KEYWORDS),
+        "patternProperties beside XMD objects and relations",
         "objects not mappings",
+        "objects mixing a type and a string",
         "no fields",
         "empty objects",
         "no objects",
@@ -183,7 +191,26 @@ def test_a_json_schema_is_still_sent_as_json_schema_and_warns_once(api, client):
     with pytest.warns(DeprecationWarning) as caught:
         client.admin.create_instance(CLUSTER_ID, "inst", JSON_SCHEMA, SchemaType.JSON)
     assert [str(warning.message) for warning in caught] == [DEPRECATED]
+    # Pointed at the caller's line, so the default filters show it in a script run directly.
+    assert caught[0].filename == __file__
     assert _sent_schema(route) == {"yml": None, "json_schema": {"value": JSON_SCHEMA}}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"objects": {"Gauge": {"fields": {"reading": {"type": "float", "x-limit": 1e400}}}}, "relations": {}}',
+        '{"objects": {"Gadget": {"fields": {"label": {"type": "str", "default": "\\ud83d"}}}}, "relations": {}}',
+    ],
+    ids=["a number past a float's range", "a lone surrogate"],
+)
+def test_xmd_written_as_json_with_a_value_json_cannot_write_back_keeps_the_route_it_took_before(api, client, text):
+    """``1e400`` decodes to infinity and an escaped lone surrogate to a string UTF-8 cannot encode: neither could go
+    back into the request, so the text is sent as it is, by the JSON Schema route, as before."""
+    route = _instance_created(api)
+    with pytest.warns(DeprecationWarning):
+        client.admin.create_instance(CLUSTER_ID, "inst", text, SchemaType.JSON)
+    assert _sent_schema(route) == {"yml": None, "json_schema": {"value": text}}
 
 
 def test_text_that_is_not_json_named_json_is_sent_as_json_schema_as_before(api, client):
@@ -230,7 +257,8 @@ def test_a_write_refused_with_validation_error_raises_write_rejected_error_with_
     api.post(f"/instances/{INSTANCE_ID}/write").mock(
         return_value=httpx.Response(
             status,
-            json=_error("VALIDATION_ERROR", "An invented refusal.", details={"rejection": REJECTION}),
+            json=_error("VALIDATION_ERROR", "An invented refusal.", details={"rejection": REJECTION, "hint": "x"}),
+            headers={"Retry-After": "7"},
         )
     )
     with pytest.raises(WriteRejectedError) as raised:
@@ -239,6 +267,10 @@ def test_a_write_refused_with_validation_error_raises_write_rejected_error_with_
     assert raised.value.code == "VALIDATION_ERROR"
     assert "An invented refusal." in str(raised.value)
     assert raised.value.rejection == REJECTION
+    # What a handler of XmemoryAPIError reads is kept: the status, every detail, and the wait the server asked for.
+    assert raised.value.status == status
+    assert raised.value.details == {"rejection": REJECTION, "hint": "x"}
+    assert raised.value.retry_after == 7
 
 
 def test_a_refused_write_without_a_rejection_still_raises_write_rejected_error(api, client):
@@ -294,11 +326,12 @@ def test_a_lookup_of_an_instance_whose_id_ends_like_a_write_raises_what_it_raise
     assert type(raised.value) is XmemoryAPIError and raised.value.code == "VALIDATION_ERROR"
 
 
+@pytest.mark.parametrize("status", [422, 200])
 async def test_an_async_lookup_of_an_instance_whose_id_ends_like_a_write_raises_what_it_raised_before(
-    api, async_client
+    api, async_client, status
 ):
     api.get("/instances/write_async").mock(
-        return_value=httpx.Response(422, json=_error("VALIDATION_ERROR", "Invalid instance id: write_async"))
+        return_value=httpx.Response(status, json=_error("VALIDATION_ERROR", "Invalid instance id: write_async"))
     )
     with pytest.raises(XmemoryAPIError) as raised:
         await async_client.admin.get_instance("write_async")
@@ -354,6 +387,13 @@ def test_an_items_own_warnings_win_over_the_envelopes(api, client):
     assert client.instance(INSTANCE_ID).write("A teal gadget.").warnings == own
 
 
+def test_an_items_own_empty_warnings_win_over_the_envelopes(api, client):
+    """An item that says it has no warnings has none, whatever the envelope carries."""
+    body = {**_ok([{"write_id": "w-1", "warnings": []}]), "warnings": NOTES}
+    api.post(f"/instances/{INSTANCE_ID}/write").mock(return_value=httpx.Response(200, json=body))
+    assert client.instance(INSTANCE_ID).write("A teal gadget.").warnings == []
+
+
 def test_a_call_that_is_no_write_leaves_the_responses_warnings_out_of_its_result(api, client):
     body = {**_ok([{"instance_id": INSTANCE_ID, "current_version": 1}]), "warnings": NOTES}
     api.post(f"/instances/{INSTANCE_ID}/migrations/dry_run").mock(return_value=httpx.Response(200, json=body))
@@ -390,6 +430,16 @@ def test_a_failed_status_carries_the_writes_error_and_its_rejection_when_sent(ap
     assert status.error is not None
     assert (status.error.code, status.error.message) == ("VALIDATION_ERROR", "An invented refusal.")
     assert status.error.rejection == (REJECTION if details else None)
+
+
+def test_a_failed_status_keeps_its_errors_details_beside_its_rejection(api, client):
+    """A quota failure's kind, monthly or daily, is in the error's details, which the status keeps."""
+    error = {"code": "QUOTA_EXCEEDED", "message": "An invented quota.", "details": {"kind": "monthly_quota_exceeded"}}
+    item = {"write_id": "w-1", "write_status": "failed", "error_detail": "An invented quota.", "error": error}
+    api.post(f"/instances/{INSTANCE_ID}/write_status").mock(return_value=httpx.Response(200, json=_ok([item])))
+    status = client.instance(INSTANCE_ID).write_status("w-1")
+    assert status.error is not None
+    assert status.error.details == {"kind": "monthly_quota_exceeded"} and status.error.rejection is None
 
 
 def test_a_completed_status_has_no_error(api, client):
