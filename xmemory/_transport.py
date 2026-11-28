@@ -43,9 +43,9 @@ def _structured_error(payload: Any) -> tuple[str | None, str | None, dict[str, A
 
 
 # The write calls (``write`` and ``write_async``, sync and async) say so with ``write``, never by their path, which an
-# instance id can end like: their ``VALIDATION_ERROR`` raises `WriteRejectedError`, and the response's ``warnings`` are
-# the write's. Not ``write_status``: it answers ``VALIDATION_ERROR`` for a malformed write id, and reports a failed write
-# in the status's ``error``.
+# instance id can end like. Their ``VALIDATION_ERROR`` raises `WriteRejectedError`, and the response's ``warnings`` are
+# the write's. Not ``write_status``: it answers ``VALIDATION_ERROR`` for a malformed write id, and reports a failed
+# write in the status's ``error``.
 
 
 def _api_error(
