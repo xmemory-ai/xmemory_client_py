@@ -1195,6 +1195,17 @@ def _xmd_objects(objects: object) -> bool:
     return all(isinstance(type_, dict) for type_ in types) and any("fields" in type_ for type_ in types)
 
 
+def _xmd_maps(parsed: dict[str, Any]) -> bool:
+    """Whether ``parsed`` gives both of an XMD schema's maps, ``objects`` of mappings and ``relations``: an empty schema
+    is XMD too, though ``objects`` alone, empty, can be a JSON Schema's annotation."""
+    objects, relations = parsed.get("objects"), parsed.get("relations")
+    return (
+        isinstance(objects, dict)
+        and isinstance(relations, dict)
+        and all(isinstance(type_, dict) for type_ in objects.values())
+    )
+
+
 def _xmd_json(schema_text: str) -> dict[str, Any] | None:
     """``schema_text`` decoded, when it is an XMD schema written as JSON: a JSON object whose every root key is one
     an XMD schema has, with an ``xmd_version`` or ``objects`` shaped as XMD's object types, and whose values JSON can
@@ -1205,7 +1216,7 @@ def _xmd_json(schema_text: str) -> dict[str, Any] | None:
         return None
     if not isinstance(parsed, dict) or not parsed.keys() <= _XMD_ROOT_KEYS:
         return None
-    if "xmd_version" not in parsed and not _xmd_objects(parsed.get("objects")):
+    if "xmd_version" not in parsed and not _xmd_objects(parsed.get("objects")) and not _xmd_maps(parsed):
         return None
     # A value the request could not write back, as ``1e400`` decodes to infinity and an escaped lone surrogate to a
     # string UTF-8 cannot encode, keeps the text on the route it took before.
