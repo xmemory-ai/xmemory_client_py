@@ -34,7 +34,9 @@ Schema text sent as XMD when it is XMD, and typed write refusals.
   passed as `SchemaType.YML` is sent as YML text, as before. An XMD schema
   written as JSON whose names or strings hold an unpaired UTF-16 surrogate, as
   a character or escaped, raises `ValueError` before any request, since xmemory
-  cannot take one. A JSON document nested too deeply to decode, or holding a
+  cannot take one, whatever else it holds. `update_instance_schema` and
+  `dry_run_migration` raise `ValueError` before any request for an XMD schema
+  written as JSON with no object type, which an instance's schema needs. A JSON document nested too deeply to decode, or holding a
   number JSON cannot carry back (one past a float's range), takes the JSON
   Schema route, as before.
 

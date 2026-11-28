@@ -666,10 +666,12 @@ empty ones included, every value of `objects` a mapping; it is sent as the decod
 mapping, so every value reaches
 the schema as JSON gave it. One whose names or strings hold an unpaired UTF-16
 surrogate, as a character or escaped, raises `ValueError` before any request,
-since xmemory cannot take one. Another value the request could not carry back
-as JSON, such as a number past a float's range, keeps the text on the JSON
-Schema route. Text passed as `SchemaType.YML` is sent as
-it is, for the server to read as YAML, which refuses JSON indented with tabs:
+since xmemory cannot take one, whatever else it holds. A schema update or a
+dry run whose XMD schema written as JSON has no object type raises
+`ValueError` before any request too, since an instance's schema needs one.
+Another value the request could not carry back as JSON, such as a number past
+a float's range, keeps the text on the JSON Schema route. Text passed as
+`SchemaType.YML` is sent as it is, for the server to read as YAML, which refuses JSON indented with tabs:
 pass XMD written as JSON as `SchemaType.JSON`. Any other text passed as
 `SchemaType.JSON` is sent as JSON Schema, which is deprecated: the call emits a
 `DeprecationWarning`, and you should send an XMD schema instead.

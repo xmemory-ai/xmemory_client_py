@@ -1184,6 +1184,11 @@ _LONE_SURROGATE_REFUSED = (
     "The schema holds an unpaired UTF-16 surrogate in a name or a string, which xmemory cannot take, so nothing was "
     "sent. Remove it, or write the whole character."
 )
+# Why an XMD schema written as JSON with no object type is refused as a schema update's or a dry run's target.
+_NO_OBJECT_TYPE_REFUSED = (
+    "The schema has no object type, which an instance's schema needs, so nothing was sent. Give it at least one object "
+    "type."
+)
 
 
 # The root keys an XMD schema has, and the server's XMD model takes no other: a document with any other root key, a
@@ -1193,7 +1198,7 @@ _XMD_ROOT_KEYS = frozenset({"xmd_version", "title", "description", "objects", "r
 
 def _xmd_objects(objects: object) -> bool:
     """Whether ``objects`` is shaped as XMD's object types: a mapping of mappings, at least one with ``fields``. One
-    is enough, so a schema with an object missing its ``fields`` reaches XMD's own error for that object."""
+    is enough, so a schema with an object missing its ``fields`` is routed as XMD, to XMD's own validation of it."""
     if not isinstance(objects, dict):
         return False
     types = list(objects.values())
@@ -1211,6 +1216,25 @@ def _xmd_maps(parsed: dict[str, Any]) -> bool:
     )
 
 
+def _holds_lone_surrogate(value: object) -> bool:
+    """Whether a decoded JSON value holds a lone surrogate in a name or a string, an escaped one in the text included,
+    since decoding gives it. Walked with a stack of its own, so a deeply nested schema cannot exhaust the call stack."""
+    pending: list[object] = [value]
+    while pending:
+        found = pending.pop()
+        if isinstance(found, str):
+            if any("\ud800" <= char <= "\udfff" for char in found):
+                return True
+        elif isinstance(found, list):
+            pending.extend(found)
+        elif isinstance(found, dict):
+            for name, member in found.items():
+                if isinstance(name, str) and any("\ud800" <= char <= "\udfff" for char in name):
+                    return True
+                pending.append(member)
+    return False
+
+
 def _xmd_json(schema_text: str) -> dict[str, Any] | None:
     """``schema_text`` decoded, when it is an XMD schema written as JSON: a JSON object whose every root key is one
     an XMD schema has, with an ``xmd_version``, ``objects`` shaped as XMD's object types, or both ``objects`` and
@@ -1224,30 +1248,34 @@ def _xmd_json(schema_text: str) -> dict[str, Any] | None:
         return None
     if "xmd_version" not in parsed and not _xmd_objects(parsed.get("objects")) and not _xmd_maps(parsed):
         return None
-    # A lone surrogate, as a character or escaped, in a name or a string, is refused, since xmemory cannot take one;
-    # UTF-8 cannot encode it. Another value the request could not write back, as ``1e400`` decodes to infinity, keeps
-    # the text on the route it took before.
+    # A lone surrogate, as a character or escaped, in a name or a string, is refused, since xmemory cannot take one,
+    # whatever else the document holds. A number the request could not write back, as ``1e400`` decodes to infinity,
+    # keeps the text on the route it took before.
+    if _holds_lone_surrogate(parsed):
+        raise ValueError(_LONE_SURROGATE_REFUSED)
     try:
-        json.dumps(parsed, allow_nan=False, ensure_ascii=False).encode("utf-8")
-    except UnicodeEncodeError:
-        raise ValueError(_LONE_SURROGATE_REFUSED) from None
+        json.dumps(parsed, allow_nan=False)
     except (ValueError, RecursionError):
         return None
     return parsed
 
 
-def build_instance_schema(schema_text: str, schema_type: SchemaType) -> _InstanceSchema:
+def build_instance_schema(schema_text: str, schema_type: SchemaType, *, replacing: bool = False) -> _InstanceSchema:
     """The schema payload for ``schema_text``.
 
     YML text goes as XMD text. An XMD schema written as JSON goes as XMD too, as the decoded
     mapping, so every value reaches the schema as JSON gave it; one holding a lone surrogate
-    raises ``ValueError`` before any request. Any other text goes as JSON Schema, which is
-    deprecated.
+    raises ``ValueError`` before any request, and so does one with no object type when it is
+    ``replacing`` an instance's schema (a schema update or a dry run of one). Any other text
+    goes as JSON Schema, which is deprecated.
     """
     if schema_type == SchemaType.YML:
         return _InstanceSchema(yml=_SchemaPayload(value=schema_text))
     xmd = _xmd_json(schema_text)
     if xmd is not None:
+        objects = xmd.get("objects")
+        if replacing and not (isinstance(objects, dict) and objects):
+            raise ValueError(_NO_OBJECT_TYPE_REFUSED)
         return _InstanceSchema(yml=_SchemaPayload(value=xmd))
     warnings.warn(_JSON_SCHEMA_DEPRECATED, DeprecationWarning, stacklevel=3)
     return _InstanceSchema(json_schema=_SchemaPayload(value=schema_text))
