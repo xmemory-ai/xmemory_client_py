@@ -1188,6 +1188,11 @@ class _RawApiResponse(BaseModel):
 
 
 _JSON_SCHEMA_DEPRECATED = "JSON Schema input is deprecated: send an XMD schema (SchemaType.YML) instead."
+# Why an XMD schema written as JSON with a lone surrogate is refused before any request: xmemory cannot take one.
+_LONE_SURROGATE_REFUSED = (
+    "The schema holds an unpaired UTF-16 surrogate in a name or a string, which xmemory cannot take, so nothing was "
+    "sent. Remove it, or write the whole character."
+)
 
 
 # The root keys an XMD schema has, and the server's XMD model takes no other: a document with any other root key, a
@@ -1217,8 +1222,9 @@ def _xmd_maps(parsed: dict[str, Any]) -> bool:
 
 def _xmd_json(schema_text: str) -> dict[str, Any] | None:
     """``schema_text`` decoded, when it is an XMD schema written as JSON: a JSON object whose every root key is one
-    an XMD schema has, with an ``xmd_version`` or ``objects`` shaped as XMD's object types, and whose values JSON can
-    write back. ``None`` otherwise, for a document nested too deeply to decode too."""
+    an XMD schema has, with an ``xmd_version``, ``objects`` shaped as XMD's object types, or both ``objects`` and
+    ``relations`` as mappings, and whose values JSON can write back. ``None`` otherwise, for a document nested too
+    deeply to decode too. Raises ``ValueError`` for one whose names or strings hold a lone surrogate."""
     try:
         parsed = json.loads(schema_text)
     except (ValueError, RecursionError):
@@ -1227,10 +1233,13 @@ def _xmd_json(schema_text: str) -> dict[str, Any] | None:
         return None
     if "xmd_version" not in parsed and not _xmd_objects(parsed.get("objects")) and not _xmd_maps(parsed):
         return None
-    # A value the request could not write back, as ``1e400`` decodes to infinity and an escaped lone surrogate to a
-    # string UTF-8 cannot encode, keeps the text on the route it took before.
+    # A lone surrogate, as a character or escaped, in a name or a string, is refused, since xmemory cannot take one;
+    # UTF-8 cannot encode it. Another value the request could not write back, as ``1e400`` decodes to infinity, keeps
+    # the text on the route it took before.
     try:
         json.dumps(parsed, allow_nan=False, ensure_ascii=False).encode("utf-8")
+    except UnicodeEncodeError:
+        raise ValueError(_LONE_SURROGATE_REFUSED) from None
     except (ValueError, RecursionError):
         return None
     return parsed
@@ -1240,8 +1249,9 @@ def build_instance_schema(schema_text: str, schema_type: SchemaType) -> _Instanc
     """The schema payload for ``schema_text``.
 
     YML text goes as XMD text. An XMD schema written as JSON goes as XMD too, as the decoded
-    mapping, so every value reaches the schema as JSON gave it. Any other text goes as JSON
-    Schema, which is deprecated.
+    mapping, so every value reaches the schema as JSON gave it; one holding a lone surrogate
+    raises ``ValueError`` before any request. Any other text goes as JSON Schema, which is
+    deprecated.
     """
     if schema_type == SchemaType.YML:
         return _InstanceSchema(yml=_SchemaPayload(value=schema_text))
