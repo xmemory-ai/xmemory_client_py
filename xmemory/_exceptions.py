@@ -40,7 +40,7 @@ class XmemoryAPIError(Exception):
 class WriteRejectedError(XmemoryAPIError):
     """Raised when the server answers a write with ``VALIDATION_ERROR``.
 
-    It is an :class:`XmemoryAPIError`, so code that catches that keeps catching
+    It is an `XmemoryAPIError`, so code that catches that keeps catching
     this. ``rejection`` holds the server's structured details of the refused
     write when the response carries them, as a plain dict; ``None`` otherwise.
     """
