@@ -650,7 +650,8 @@ as the server sent it. The list is empty when it sent none.
 A failed write's `write_status` carries `error`, a `WriteError`: its `code` and
 `message` are the failed write's, and its `rejection` holds the server's details
 when it sends them (`None` otherwise). `error` is `None` while the write has not
-failed. `error_detail` is unchanged.
+failed, and can be `None` on a failed write the server stored no code for: read
+`error_detail` then, which is unchanged.
 
 ## Schema format
 
