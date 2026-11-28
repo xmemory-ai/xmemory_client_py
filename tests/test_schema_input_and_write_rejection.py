@@ -118,6 +118,8 @@ ROOT_KEYWORDS = {
     "if": {"required": ["label"]},
     "then": {"required": ["label"]},
     "else": {"required": ["label"]},
+    "required": ["label"],
+    "additionalProperties": False,
 }
 
 
@@ -138,6 +140,8 @@ ROOT_KEYWORDS = {
         {"objects": {"Gadget": {"label": "a mapping without fields"}}},
         {"objects": {}},
         {"title": "Gadget", "description": "Neither objects nor a keyword."},
+        {"objects": {}, "relations": []},
+        {"xmd_version": "v1", "type": "object", "properties": {"label": {"type": "string"}}},
     ],
     ids=[
         "properties and type",
@@ -150,6 +154,8 @@ ROOT_KEYWORDS = {
         "no fields",
         "empty objects",
         "no objects",
+        "relations that is no map",
+        "xmd_version beside a JSON Schema's keywords",
     ],
 )
 def test_a_json_schema_using_objects_as_an_annotation_keeps_the_json_schema_route(api, client, document):
@@ -165,17 +171,27 @@ def test_a_json_schema_using_objects_as_an_annotation_keeps_the_json_schema_rout
     [
         {"xmd_version": "v1", "objects": {}},
         {"objects": {**XMD_OBJECTS, "Widget": {"description": "Its fields are still to come."}}},
+        {"title": "Bootstrap", "objects": {}, "relations": {}},
     ],
-    ids=["xmd_version", "one object without fields"],
+    ids=["xmd_version", "one object without fields", "an empty schema with both its maps"],
 )
-def test_xmd_signed_by_its_version_or_one_object_with_fields_is_sent_as_xmd(api, client, schema):
-    """A document with ``xmd_version``, or one whose object types include one with ``fields``, is XMD: an object
-    still missing its ``fields`` gets XMD's own error for that object, not the JSON Schema converter's."""
+def test_xmd_signed_by_its_version_one_object_with_fields_or_both_its_maps_is_sent_as_xmd(api, client, schema):
+    """A document with ``xmd_version``, one whose object types include one with ``fields``, or one giving both
+    ``objects`` and ``relations``, is XMD: an object still missing its ``fields`` gets XMD's own error for that object,
+    not the JSON Schema converter's, and an empty schema is created as the empty schema it is."""
     route = _instance_created(api)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         client.admin.create_instance(CLUSTER_ID, "inst", json.dumps(schema), SchemaType.JSON)
     assert _sent_schema(route) == {"yml": {"value": schema}, "json_schema": None}
+
+
+@pytest.mark.parametrize("text", ["true", "[]", "12"], ids=["true", "a list", "a number"])
+def test_json_whose_root_is_no_object_keeps_the_json_schema_route(api, client, text):
+    route = _instance_created(api)
+    with pytest.warns(DeprecationWarning):
+        client.admin.create_instance(CLUSTER_ID, "inst", text, SchemaType.JSON)
+    assert _sent_schema(route) == {"yml": None, "json_schema": {"value": text}}
 
 
 def test_json_nested_too_deeply_to_decode_keeps_the_json_schema_route(api, client):
@@ -440,6 +456,15 @@ def test_a_failed_status_keeps_its_errors_details_beside_its_rejection(api, clie
     status = client.instance(INSTANCE_ID).write_status("w-1")
     assert status.error is not None
     assert status.error.details == {"kind": "monthly_quota_exceeded"} and status.error.rejection is None
+
+
+def test_a_failed_status_the_server_stored_no_code_for_has_no_error_and_keeps_its_detail(api, client):
+    """The server sends ``error: null`` for a failed write it stored no code for: ``error`` is None, and
+    ``error_detail`` still says why."""
+    item = {"write_id": "w-1", "write_status": "failed", "error_detail": "An invented failure.", "error": None}
+    api.post(f"/instances/{INSTANCE_ID}/write_status").mock(return_value=httpx.Response(200, json=_ok([item])))
+    status = client.instance(INSTANCE_ID).write_status("w-1")
+    assert status.error is None and status.error_detail == "An invented failure."
 
 
 def test_a_completed_status_has_no_error(api, client):

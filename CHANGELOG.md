@@ -25,8 +25,10 @@ Schema text sent as XMD when it is XMD, and typed write refusals.
 
 - An XMD schema written as JSON (a JSON object whose every top-level key is
   one an XMD schema has: `xmd_version`, `title`, `description`, `objects`,
-  `relations`, with an `xmd_version` key or with `objects` whose values are
-  mappings, at least one of them with `fields`) passed as `SchemaType.JSON` is sent as
+  `relations`, with an `xmd_version` key, with `objects` whose values are
+  mappings, at least one of them with `fields`, or with both `objects` and
+  `relations` given as mappings, empty ones included, every value of `objects` a
+  mapping) passed as `SchemaType.JSON` is sent as
   XMD by `create_instance`, `update_instance_schema` and `dry_run_migration`, as
   the decoded mapping, so every value reaches the schema as JSON gave it. Text
   passed as `SchemaType.YML` is sent as YML text, as before. A JSON document

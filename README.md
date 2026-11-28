@@ -684,8 +684,10 @@ Schemas use the XMD (Xmemory Data Model) format with `objects` and `relations`:
 YAML, or JSON with the same keys. Text passed as `SchemaType.JSON` is sent as
 XMD when its top level is a JSON object whose every key is one an XMD schema
 has (`xmd_version`, `title`, `description`, `objects`, `relations`), with an
-`xmd_version` key or with `objects` whose values are mappings, at least one of
-them with `fields`; it is sent as the decoded mapping, so every value reaches
+`xmd_version` key, with `objects` whose values are mappings, at least one of
+them with `fields`, or with both `objects` and `relations` given as mappings,
+empty ones included, every value of `objects` a mapping; it is sent as the decoded
+mapping, so every value reaches
 the schema as JSON gave it. A value the request could not carry back as JSON,
 such as a number past a float's range or a lone surrogate, keeps the text on
 the JSON Schema route. Text passed as `SchemaType.YML` is sent as
