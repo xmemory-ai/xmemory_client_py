@@ -31,10 +31,12 @@ Schema text sent as XMD when it is XMD, and typed write refusals.
   mapping) passed as `SchemaType.JSON` is sent as
   XMD by `create_instance`, `update_instance_schema` and `dry_run_migration`, as
   the decoded mapping, so every value reaches the schema as JSON gave it. Text
-  passed as `SchemaType.YML` is sent as YML text, as before. A JSON document
-  nested too deeply to decode, or holding a value JSON cannot carry back (a
-  number past a float's range, a lone surrogate), takes the JSON Schema route,
-  as before.
+  passed as `SchemaType.YML` is sent as YML text, as before. An XMD schema
+  written as JSON whose names or strings hold an unpaired UTF-16 surrogate, as
+  a character or escaped, raises `ValueError` before any request, since xmemory
+  cannot take one. A JSON document nested too deeply to decode, or holding a
+  number JSON cannot carry back (one past a float's range), takes the JSON
+  Schema route, as before.
 
 ### Deprecated
 
