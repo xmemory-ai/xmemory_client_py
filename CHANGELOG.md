@@ -36,9 +36,11 @@ Schema text sent as XMD when it is XMD, and typed write refusals.
   a character or escaped, raises `ValueError` before any request, since xmemory
   cannot take one, whatever else it holds. `update_instance_schema` and
   `dry_run_migration` raise `ValueError` before any request for an XMD schema
-  written as JSON with no object type, which an instance's schema needs. A JSON document nested too deeply to decode, or holding a
-  number JSON cannot carry back (one past a float's range), takes the JSON
-  Schema route, as before.
+  written as JSON with no object type, which an instance's schema needs. A
+  JSON document nested too deeply to decode or deeper than half the
+  interpreter's recursion limit, or holding a value JSON cannot carry back (a
+  number past a float's range, or an integer with more digits than the
+  interpreter converts), takes the JSON Schema route, as before.
 
 ### Deprecated
 

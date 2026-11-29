@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import sys
 import warnings
 from datetime import datetime
 from enum import Enum
@@ -1216,32 +1217,54 @@ def _xmd_maps(parsed: dict[str, Any]) -> bool:
     )
 
 
-def _holds_lone_surrogate(value: object) -> bool:
-    """Whether a decoded JSON value holds a lone surrogate in a name or a string, an escaped one in the text included,
-    since decoding gives it. Walked with a stack of its own, so a deeply nested schema cannot exhaust the call stack."""
-    pending: list[object] = [value]
-    while pending:
-        found = pending.pop()
-        if isinstance(found, str):
-            if any("\ud800" <= char <= "\udfff" for char in found):
-                return True
-        elif isinstance(found, list):
-            pending.extend(found)
-        elif isinstance(found, dict):
-            for name, member in found.items():
-                if isinstance(name, str) and any("\ud800" <= char <= "\udfff" for char in name):
-                    return True
-                pending.append(member)
-    return False
+class _OversizedInt(str):
+    """An integer token with more digits than this interpreter converts (``sys.get_int_max_str_digits``), kept as its
+    text so the rest of the document still decodes."""
+
+
+def _parse_int(token: str) -> int | _OversizedInt:
+    try:
+        return int(token)
+    except ValueError:
+        return _OversizedInt(token)
+
+
+class _Decoded:
+    """What a walk of a decoded JSON value found: whether a name or a string holds a lone surrogate (an escaped one in
+    the text included, since decoding gives it), whether an integer was too long to convert, and how deep it nests.
+    Walked with a stack of its own, so a deeply nested schema cannot exhaust the call stack."""
+
+    def __init__(self, value: object) -> None:
+        self.lone_surrogate = self.oversized_int = False
+        self.depth = 0
+        pending: list[tuple[object, int]] = [(value, 1)]
+        while pending:
+            found, depth = pending.pop()
+            self.depth = max(self.depth, depth)
+            if isinstance(found, _OversizedInt):
+                self.oversized_int = True
+            elif isinstance(found, str):
+                self.lone_surrogate = self.lone_surrogate or _lone_surrogate_in(found)
+            elif isinstance(found, list):
+                pending.extend((member, depth + 1) for member in found)
+            elif isinstance(found, dict):
+                for name, member in found.items():
+                    self.lone_surrogate = self.lone_surrogate or (isinstance(name, str) and _lone_surrogate_in(name))
+                    pending.append((member, depth + 1))
+
+
+def _lone_surrogate_in(text: str) -> bool:
+    return any("\ud800" <= char <= "\udfff" for char in text)
 
 
 def _xmd_json(schema_text: str) -> dict[str, Any] | None:
     """``schema_text`` decoded, when it is an XMD schema written as JSON: a JSON object whose every root key is one
     an XMD schema has, with an ``xmd_version``, ``objects`` shaped as XMD's object types, or both ``objects`` and
     ``relations`` as mappings, and whose values JSON can write back. ``None`` otherwise, for a document nested too
-    deeply to decode too. Raises ``ValueError`` for one whose names or strings hold a lone surrogate."""
+    deeply to decode, or deeper than half the interpreter's recursion limit, too. Raises ``ValueError`` for one whose
+    names or strings hold a lone surrogate."""
     try:
-        parsed = json.loads(schema_text)
+        parsed = json.loads(schema_text, parse_int=_parse_int)
     except (ValueError, RecursionError):
         return None
     if not isinstance(parsed, dict) or not parsed.keys() <= _XMD_ROOT_KEYS:
@@ -1249,10 +1272,14 @@ def _xmd_json(schema_text: str) -> dict[str, Any] | None:
     if "xmd_version" not in parsed and not _xmd_objects(parsed.get("objects")) and not _xmd_maps(parsed):
         return None
     # A lone surrogate, as a character or escaped, in a name or a string, is refused, since xmemory cannot take one,
-    # whatever else the document holds. A number the request could not write back, as ``1e400`` decodes to infinity,
-    # keeps the text on the route it took before.
-    if _holds_lone_surrogate(parsed):
+    # whatever else the document holds. A number the request could not write back, as ``1e400`` decodes to infinity
+    # or an integer too long to convert, keeps the text on the route it took before; so does a document deep enough
+    # that the request, which nests it a few levels further, could not be encoded.
+    decoded = _Decoded(parsed)
+    if decoded.lone_surrogate:
         raise ValueError(_LONE_SURROGATE_REFUSED)
+    if decoded.oversized_int or decoded.depth > sys.getrecursionlimit() // 2:
+        return None
     try:
         json.dumps(parsed, allow_nan=False)
     except (ValueError, RecursionError):
