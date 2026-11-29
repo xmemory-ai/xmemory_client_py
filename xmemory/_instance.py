@@ -1,6 +1,6 @@
 import threading
 import time
-from typing import Any
+from typing import Any, overload
 
 from pydantic import BaseModel
 
@@ -131,6 +131,30 @@ class InstanceAPI:
             timeout=timeout,
         )
 
+    # The two signatures callers see, a text write and a structured one, leave out an argument kept for the server's
+    # own use; the implementation still takes and sends it, so no call that worked stops working.
+    @overload
+    def write(
+        self,
+        text: str = "",
+        *,
+        structured_mutations: None = None,
+        extraction_logic: ExtractionLogic = ExtractionLogic.FAST,
+        scope: WriteScope | None = None,
+        timeout: float | None = None,
+    ) -> WriteResult: ...
+
+    @overload
+    def write(
+        self,
+        text: str = "",
+        *,
+        structured_mutations: list[WriteMutation | dict[str, Any]],
+        extraction_logic: ExtractionLogic = ExtractionLogic.FAST,
+        scope: WriteScope | None = None,
+        timeout: float | None = None,
+    ) -> WriteResult: ...
+
     def write(
         self,
         text: str = "",
@@ -200,6 +224,28 @@ class InstanceAPI:
             body=_build_write_request(text, structured_mutations, extraction_logic, diff_engine, scope),
             timeout=timeout,
         )
+
+    @overload
+    def write_async(
+        self,
+        text: str = "",
+        *,
+        structured_mutations: None = None,
+        extraction_logic: ExtractionLogic = ExtractionLogic.FAST,
+        scope: WriteScope | None = None,
+        timeout: float | None = None,
+    ) -> AsyncWriteResult: ...
+
+    @overload
+    def write_async(
+        self,
+        text: str = "",
+        *,
+        structured_mutations: list[WriteMutation | dict[str, Any]],
+        extraction_logic: ExtractionLogic = ExtractionLogic.FAST,
+        scope: WriteScope | None = None,
+        timeout: float | None = None,
+    ) -> AsyncWriteResult: ...
 
     def write_async(
         self,
@@ -448,6 +494,29 @@ class AsyncInstanceAPI:
             timeout=timeout,
         )
 
+    # As InstanceAPI.write's: the signatures callers see leave that argument out, and it is still taken.
+    @overload
+    async def write(
+        self,
+        text: str = "",
+        *,
+        structured_mutations: None = None,
+        extraction_logic: ExtractionLogic = ExtractionLogic.FAST,
+        scope: WriteScope | None = None,
+        timeout: float | None = None,
+    ) -> WriteResult: ...
+
+    @overload
+    async def write(
+        self,
+        text: str = "",
+        *,
+        structured_mutations: list[WriteMutation | dict[str, Any]],
+        extraction_logic: ExtractionLogic = ExtractionLogic.FAST,
+        scope: WriteScope | None = None,
+        timeout: float | None = None,
+    ) -> WriteResult: ...
+
     async def write(
         self,
         text: str = "",
@@ -517,6 +586,28 @@ class AsyncInstanceAPI:
             body=_build_write_request(text, structured_mutations, extraction_logic, diff_engine, scope),
             timeout=timeout,
         )
+
+    @overload
+    async def write_async(
+        self,
+        text: str = "",
+        *,
+        structured_mutations: None = None,
+        extraction_logic: ExtractionLogic = ExtractionLogic.FAST,
+        scope: WriteScope | None = None,
+        timeout: float | None = None,
+    ) -> AsyncWriteResult: ...
+
+    @overload
+    async def write_async(
+        self,
+        text: str = "",
+        *,
+        structured_mutations: list[WriteMutation | dict[str, Any]],
+        extraction_logic: ExtractionLogic = ExtractionLogic.FAST,
+        scope: WriteScope | None = None,
+        timeout: float | None = None,
+    ) -> AsyncWriteResult: ...
 
     async def write_async(
         self,

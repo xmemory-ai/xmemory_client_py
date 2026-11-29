@@ -2,6 +2,17 @@
 
 All notable changes to `xmemory-ai` are documented here.
 
+## 0.28.1
+
+The write methods show editors and type checkers the arguments they document.
+
+### Changed
+
+- `write` and `write_async`, on the instance API and its async twin, each
+  show two signatures: a text write, and a structured one given
+  `structured_mutations`. A call made with the documented arguments
+  type-checks as before, and each call sends the request it sent before.
+
 ## 0.28.0
 
 Agent installation instructions, and the values a write could not store as given.
