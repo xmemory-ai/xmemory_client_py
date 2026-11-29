@@ -8,6 +8,7 @@ failure raises what it raised before. Write results carry the server's ``warning
 """
 
 import json
+import sys
 import uuid
 import warnings
 
@@ -241,12 +242,62 @@ def test_xmd_written_as_json_with_a_number_json_cannot_write_back_keeps_the_rout
     assert _sent_schema(route) == {"yml": None, "json_schema": {"value": text}}
 
 
+# Past the digit limit CPython converts an integer string within (4300 by default).
+_LONG_INT = "9" * 5000
+
+
+def test_xmd_written_as_json_with_an_integer_too_long_to_convert_keeps_the_route_it_took_before(api, client):
+    """An integer the interpreter will not convert from that many digits could not go back into the request as a
+    number, so the text is sent as it is, by the JSON Schema route, as before."""
+    text = (
+        '{"objects": {"Gauge": {"fields": {"serial": {"type": "int", "x-limit": ' + _LONG_INT + '}}}}, "relations": {}}'
+    )
+    route = _instance_created(api)
+    with pytest.warns(DeprecationWarning):
+        client.admin.create_instance(CLUSTER_ID, "inst", text, SchemaType.JSON)
+    assert _sent_schema(route) == {"yml": None, "json_schema": {"value": text}}
+
+
+@pytest.mark.parametrize("call", ["create_instance", "update_instance_schema", "dry_run_migration"])
+def test_a_lone_surrogate_beside_an_integer_too_long_to_convert_is_still_refused(api, client, call):
+    """The integer keeps its text, so the rest of the document is still read: the lone surrogate beside it is refused,
+    and the text is not sent by the JSON Schema route."""
+    text = (
+        '{"objects": {"Gauge": {"description": "a\\ud800b", "fields": {"serial": {"type": "int", "x-limit": '
+        + _LONG_INT
+        + '}}}}, "relations": {}}'
+    )
+    target = CLUSTER_ID if call == "create_instance" else INSTANCE_ID
+    args = (target, "inst", text, SchemaType.JSON) if call == "create_instance" else (target, text, SchemaType.JSON)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(ValueError, match="unpaired UTF-16 surrogate"):
+            getattr(client.admin, call)(*args)
+
+
+def test_xmd_nested_past_half_the_recursion_limit_keeps_the_json_schema_route(api, client):
+    """The request nests the schema a few levels further, and encoding it could then exhaust the interpreter's stack,
+    so a document deeper than half its recursion limit is sent as its text, by the JSON Schema route."""
+    depth = sys.getrecursionlimit() // 2
+    text = (
+        '{"objects": {"Gauge": {"fields": {"reading": {"type": "json", "default": '
+        + "[" * depth
+        + "]" * depth
+        + '}}}}, "relations": {}}'
+    )
+    route = _instance_created(api)
+    with pytest.warns(DeprecationWarning):
+        client.admin.create_instance(CLUSTER_ID, "inst", text, SchemaType.JSON)
+    assert _sent_schema(route) == {"yml": None, "json_schema": {"value": text}}
+
+
 _UNPAIRED = [
     '{"objects": {"Gadget": {"fields": {"label": {"type": "str", "default": "\\ud83d"}}}}, "relations": {}}',
     '{"objects": {"Gadget": {"fields": {"label": {"type": "str", "default": "a\ud800b"}}}}, "relations": {}}',
     '{"objects": {"Gad\udc00get": {"fields": {"label": {"type": "str"}}}}, "relations": {}}',
+    '{"objects": {"Gadget": {"fields": {"label": {"type": "str", "enum": ["open", "a\\ud800b"]}}}}, "relations": {}}',
 ]
-_UNPAIRED_IDS = ["escaped", "as a character", "in a type's name"]
+_UNPAIRED_IDS = ["escaped", "as a character", "in a type's name", "in an enum's values"]
 
 
 @pytest.mark.parametrize("call", ["create_instance", "update_instance_schema", "dry_run_migration"])
