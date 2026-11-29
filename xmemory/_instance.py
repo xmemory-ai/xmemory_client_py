@@ -131,14 +131,16 @@ class InstanceAPI:
             timeout=timeout,
         )
 
-    # The two signatures callers see, a text write and a structured one, leave out an argument kept for the server's
-    # own use; the implementation still takes and sends it, so no call that worked stops working.
+    # The two signatures callers see, a structured write's and one that takes either form, leave out an argument kept
+    # for the server's own use. The second is the implementation's own without it, so a callback typed to take both
+    # forms still takes this method. The implementation still takes and sends the argument, so no call that worked
+    # stops working.
     @overload
     def write(
         self,
         text: str = "",
         *,
-        structured_mutations: None = None,
+        structured_mutations: list[WriteMutation | dict[str, Any]],
         extraction_logic: ExtractionLogic = ExtractionLogic.FAST,
         scope: WriteScope | None = None,
         timeout: float | None = None,
@@ -149,7 +151,7 @@ class InstanceAPI:
         self,
         text: str = "",
         *,
-        structured_mutations: list[WriteMutation | dict[str, Any]],
+        structured_mutations: list[WriteMutation | dict[str, Any]] | None = None,
         extraction_logic: ExtractionLogic = ExtractionLogic.FAST,
         scope: WriteScope | None = None,
         timeout: float | None = None,
@@ -230,7 +232,7 @@ class InstanceAPI:
         self,
         text: str = "",
         *,
-        structured_mutations: None = None,
+        structured_mutations: list[WriteMutation | dict[str, Any]],
         extraction_logic: ExtractionLogic = ExtractionLogic.FAST,
         scope: WriteScope | None = None,
         timeout: float | None = None,
@@ -241,7 +243,7 @@ class InstanceAPI:
         self,
         text: str = "",
         *,
-        structured_mutations: list[WriteMutation | dict[str, Any]],
+        structured_mutations: list[WriteMutation | dict[str, Any]] | None = None,
         extraction_logic: ExtractionLogic = ExtractionLogic.FAST,
         scope: WriteScope | None = None,
         timeout: float | None = None,
@@ -500,7 +502,7 @@ class AsyncInstanceAPI:
         self,
         text: str = "",
         *,
-        structured_mutations: None = None,
+        structured_mutations: list[WriteMutation | dict[str, Any]],
         extraction_logic: ExtractionLogic = ExtractionLogic.FAST,
         scope: WriteScope | None = None,
         timeout: float | None = None,
@@ -511,7 +513,7 @@ class AsyncInstanceAPI:
         self,
         text: str = "",
         *,
-        structured_mutations: list[WriteMutation | dict[str, Any]],
+        structured_mutations: list[WriteMutation | dict[str, Any]] | None = None,
         extraction_logic: ExtractionLogic = ExtractionLogic.FAST,
         scope: WriteScope | None = None,
         timeout: float | None = None,
@@ -592,7 +594,7 @@ class AsyncInstanceAPI:
         self,
         text: str = "",
         *,
-        structured_mutations: None = None,
+        structured_mutations: list[WriteMutation | dict[str, Any]],
         extraction_logic: ExtractionLogic = ExtractionLogic.FAST,
         scope: WriteScope | None = None,
         timeout: float | None = None,
@@ -603,7 +605,7 @@ class AsyncInstanceAPI:
         self,
         text: str = "",
         *,
-        structured_mutations: list[WriteMutation | dict[str, Any]],
+        structured_mutations: list[WriteMutation | dict[str, Any]] | None = None,
         extraction_logic: ExtractionLogic = ExtractionLogic.FAST,
         scope: WriteScope | None = None,
         timeout: float | None = None,

@@ -9,9 +9,12 @@ The write methods show editors and type checkers the arguments they document.
 ### Changed
 
 - `write` and `write_async`, on the instance API and its async twin, each
-  show two signatures: a text write, and a structured one given
-  `structured_mutations`. A call made with the documented arguments
-  type-checks as before, and each call sends the request it sent before.
+  show two signatures: a structured write given `structured_mutations`, and
+  one that takes either form, as the method does. A call made with the
+  documented arguments type-checks as before, a callback typed to take both
+  forms still takes each method, and each call sends the request it sent
+  before. Calls that pass an argument these signatures no longer list still
+  run, but a type checker now reports them.
 
 ## 0.28.0
 
