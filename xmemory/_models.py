@@ -447,8 +447,9 @@ class WriteError(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def _rejection_from_details(cls, data: Any) -> Any:
-        # The server sends the details under ``details.rejection``.
-        if not isinstance(data, dict) or "rejection" in data:
+        # The server sends the details under ``details.rejection``, and ``rejection`` is filled from there alone,
+        # whatever field of that name the data carries.
+        if not isinstance(data, dict):
             return data
         details = data.get("details")
         rejection = details.get("rejection") if isinstance(details, dict) else None

@@ -11,6 +11,7 @@ import json
 import sys
 import uuid
 import warnings
+from collections.abc import Iterator
 
 import httpx
 import pytest
@@ -246,6 +247,23 @@ def test_xmd_written_as_json_with_a_number_json_cannot_write_back_keeps_the_rout
 _LONG_INT = "9" * 5000
 
 
+@pytest.fixture
+def default_int_digit_limit() -> Iterator[None]:
+    """CPython's default digit limit for converting an integer string, whatever ``PYTHONINTMAXSTRDIGITS`` set, put back
+    after; an interpreter with no limit converts ``_LONG_INT``, so the cases that need one are skipped there."""
+    getter = getattr(sys, "get_int_max_str_digits", None)
+    setter = getattr(sys, "set_int_max_str_digits", None)
+    if getter is None or setter is None:
+        pytest.skip("this interpreter converts an integer string of any length")
+    before = getter()
+    setter(4300)
+    try:
+        yield
+    finally:
+        setter(before)
+
+
+@pytest.mark.usefixtures("default_int_digit_limit")
 def test_xmd_written_as_json_with_an_integer_too_long_to_convert_keeps_the_route_it_took_before(api, client):
     """An integer the interpreter will not convert from that many digits could not go back into the request as a
     number, so the text is sent as it is, by the JSON Schema route, as before."""
@@ -258,6 +276,7 @@ def test_xmd_written_as_json_with_an_integer_too_long_to_convert_keeps_the_route
     assert _sent_schema(route) == {"yml": None, "json_schema": {"value": text}}
 
 
+@pytest.mark.usefixtures("default_int_digit_limit")
 @pytest.mark.parametrize("call", ["create_instance", "update_instance_schema", "dry_run_migration"])
 def test_a_lone_surrogate_beside_an_integer_too_long_to_convert_is_still_refused(api, client, call):
     """The integer keeps its text, so the rest of the document is still read: the lone surrogate beside it is refused,
@@ -461,12 +480,18 @@ def test_a_status_poll_for_a_malformed_write_id_raises_what_it_raised_before(api
 async def test_an_async_write_refused_raises_write_rejected_error(api, async_client, status):
     api.post(f"/instances/{INSTANCE_ID}/write").mock(
         return_value=httpx.Response(
-            status, json=_error("VALIDATION_ERROR", "Refused.", details={"rejection": REJECTION})
+            status,
+            json=_error("VALIDATION_ERROR", "Refused.", details={"rejection": REJECTION, "hint": "x"}),
+            headers={"Retry-After": "7"},
         )
     )
     with pytest.raises(WriteRejectedError) as raised:
         await async_client.instance(INSTANCE_ID).write("A teal gadget.")
     assert raised.value.rejection == REJECTION
+    # What a handler of XmemoryAPIError reads is kept, as on the sync path.
+    assert raised.value.status == status
+    assert raised.value.details == {"rejection": REJECTION, "hint": "x"}
+    assert raised.value.retry_after == 7
 
 
 @pytest.mark.parametrize("status", [422, 200])
@@ -594,6 +619,16 @@ def test_a_failed_status_keeps_its_errors_details_beside_its_rejection(api, clie
     status = client.instance(INSTANCE_ID).write_status("w-1")
     assert status.error is not None
     assert status.error.details == {"kind": "monthly_quota_exceeded"} and status.error.rejection is None
+
+
+def test_a_failed_status_takes_its_rejection_from_details_alone(api, client):
+    """``rejection`` is the status's own field, filled from ``details.rejection``: one of that name the error carries
+    itself, a list here, is no rejection and does not stop the status from being read."""
+    error = {"code": "VALIDATION_ERROR", "message": "An invented refusal.", "rejection": ["invalid"]}
+    item = {"write_id": "w-1", "write_status": "failed", "error_detail": "An invented refusal.", "error": error}
+    api.post(f"/instances/{INSTANCE_ID}/write_status").mock(return_value=httpx.Response(200, json=_ok([item])))
+    status = client.instance(INSTANCE_ID).write_status("w-1")
+    assert status.error is not None and status.error.rejection is None
 
 
 def test_a_failed_status_the_server_stored_no_code_for_has_no_error_and_keeps_its_detail(api, client):
