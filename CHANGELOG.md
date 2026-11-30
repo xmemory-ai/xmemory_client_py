@@ -27,20 +27,19 @@ Schema text sent as XMD when it is XMD, and typed write refusals.
   one an XMD schema has: `xmd_version`, `title`, `description`, `objects`,
   `relations`, with an `xmd_version` key, with `objects` whose values are
   mappings, at least one of them with `fields`, or with both `objects` and
-  `relations` given as mappings, empty ones included, every value of `objects` a
-  mapping) passed as `SchemaType.JSON` is sent as
+  `relations` given as mappings, every value of `objects` a mapping, and with at
+  least one object type) passed as `SchemaType.JSON` is sent as
   XMD by `create_instance`, `update_instance_schema` and `dry_run_migration`, as
   the decoded mapping, so every value reaches the schema as JSON gave it. Text
-  passed as `SchemaType.YML` is sent as YML text, as before. An XMD schema
-  written as JSON whose names or strings hold an unpaired UTF-16 surrogate, as
-  a character or escaped, raises `ValueError` before any request, since xmemory
-  cannot take one, whatever else it holds. `update_instance_schema` and
-  `dry_run_migration` raise `ValueError` before any request for an XMD schema
-  written as JSON with no object type, which an instance's schema needs. A
-  JSON document nested too deeply to decode or deeper than half the
-  interpreter's recursion limit, or holding a value JSON cannot carry back (a
-  number past a float's range, or an integer with more digits than the
-  interpreter converts), takes the JSON Schema route, as before.
+  passed as `SchemaType.YML` is sent as YML text, as before. Such a schema whose
+  names or strings hold an unpaired UTF-16 surrogate, as a character or
+  escaped, raises `ValueError` before any request, since xmemory cannot take
+  one, whatever else it holds. A JSON document with no object type, or nested
+  more than 64 mappings and lists deep (the top level counting as one) or too
+  deeply to decode, takes the JSON Schema route, as before, whatever it holds.
+  A schema holding a value JSON cannot carry back (a number past a float's
+  range, or an integer with more digits than the interpreter converts) takes
+  the JSON Schema route too, unless it holds an unpaired surrogate.
 
 ### Deprecated
 

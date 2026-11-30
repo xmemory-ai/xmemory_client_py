@@ -251,7 +251,7 @@ class AdminAPI:
         return self._t.request_one(
             "PUT", f"/instances/{instance_id}/schema", InstanceInfo,
             body=_UpdateSchemaRequest(
-                instance_schema=build_instance_schema(schema_text, schema_type, replacing=True),
+                instance_schema=build_instance_schema(schema_text, schema_type),
                 migration_plan=_serialize_plan(migration_plan),
                 confirm_destructive=confirm_destructive,
             ),
@@ -277,7 +277,7 @@ class AdminAPI:
         return self._t.request_one(
             "POST", f"/instances/{instance_id}/migrations/dry_run", DryRunResult,
             body=_DryRunMigrationRequest(
-                instance_schema=build_instance_schema(schema_text, schema_type, replacing=True),
+                instance_schema=build_instance_schema(schema_text, schema_type),
                 migration_plan=_serialize_plan(migration_plan),
                 confirm_destructive=confirm_destructive,
             ),
@@ -619,7 +619,7 @@ class AsyncAdminAPI:
         return await self._t.request_one(
             "PUT", f"/instances/{instance_id}/schema", InstanceInfo,
             body=_UpdateSchemaRequest(
-                instance_schema=build_instance_schema(schema_text, schema_type, replacing=True),
+                instance_schema=build_instance_schema(schema_text, schema_type),
                 migration_plan=_serialize_plan(migration_plan),
                 confirm_destructive=confirm_destructive,
             ),
@@ -645,7 +645,7 @@ class AsyncAdminAPI:
         return await self._t.request_one(
             "POST", f"/instances/{instance_id}/migrations/dry_run", DryRunResult,
             body=_DryRunMigrationRequest(
-                instance_schema=build_instance_schema(schema_text, schema_type, replacing=True),
+                instance_schema=build_instance_schema(schema_text, schema_type),
                 migration_plan=_serialize_plan(migration_plan),
                 confirm_destructive=confirm_destructive,
             ),
