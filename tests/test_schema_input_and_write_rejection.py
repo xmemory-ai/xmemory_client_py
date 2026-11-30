@@ -582,6 +582,19 @@ async def test_an_async_write_refused_raises_write_rejected_error(api, async_cli
     assert raised.value.retry_after == 7
 
 
+@pytest.mark.parametrize("status", [400, 200])
+async def test_an_async_write_async_refused_raises_write_rejected_error(api, async_client, status):
+    api.post(f"/instances/{INSTANCE_ID}/write_async").mock(
+        return_value=httpx.Response(
+            status, json=_error("VALIDATION_ERROR", "Refused.", details={"rejection": REJECTION})
+        )
+    )
+    with pytest.raises(WriteRejectedError) as raised:
+        await async_client.instance(INSTANCE_ID).write_async("A teal gadget.")
+    assert raised.value.rejection == REJECTION
+    assert raised.value.status == status
+
+
 @pytest.mark.parametrize("status", [422, 200])
 def test_a_lookup_of_an_instance_whose_id_ends_like_a_write_raises_what_it_raised_before(api, client, status):
     """A refusal is a write's by the call made, never by its path: ``GET /instances/write`` looks an instance up."""
