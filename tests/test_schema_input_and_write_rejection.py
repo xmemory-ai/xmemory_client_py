@@ -89,12 +89,6 @@ def test_an_xmd_schema_written_as_json_is_sent_as_xmd_as_the_decoded_mapping_wit
     assert _sent_schema(route) == {"yml": {"value": json.loads(XMD_AS_JSON)}, "json_schema": None}
 
 
-def test_text_named_yml_is_sent_as_yml_text_whatever_it_holds(api, client):
-    route = _instance_created(api)
-    client.admin.create_instance(CLUSTER_ID, "inst", XMD_AS_JSON, SchemaType.YML)
-    assert _sent_schema(route) == {"yml": {"value": XMD_AS_JSON}, "json_schema": None}
-
-
 def test_xmd_written_as_json_reaches_the_schema_with_every_value_as_json_gave_it(api, client):
     """A YAML reader refuses JSON's tab indentation and keeps an escaped emoji as two surrogates: the decoded mapping
     carries both as JSON gave them."""
@@ -318,6 +312,21 @@ async def test_the_async_calls_send_text_named_json_as_json_schema_whatever_it_h
     with pytest.warns(DeprecationWarning):
         await getattr(async_client.admin, call)(*_schema_args(call, text), SchemaType.JSON)
     assert _sent_schema(route) == {"yml": None, "json_schema": {"value": text}}
+
+
+@pytest.mark.parametrize("call", _SCHEMA_CALLS)
+def test_text_named_yml_is_sent_as_yml_text_whatever_it_holds(api, client, call):
+    """XMD written as JSON, named ``SchemaType.YML``, goes as the text it is, never decoded."""
+    route = _schema_route(api, call)
+    getattr(client.admin, call)(*_schema_args(call, XMD_AS_JSON), SchemaType.YML)
+    assert _sent_schema(route) == {"yml": {"value": XMD_AS_JSON}, "json_schema": None}
+
+
+@pytest.mark.parametrize("call", _SCHEMA_CALLS)
+async def test_the_async_calls_send_text_named_yml_as_yml_text_whatever_it_holds(api, async_client, call):
+    route = _schema_route(api, call)
+    await getattr(async_client.admin, call)(*_schema_args(call, XMD_AS_JSON), SchemaType.YML)
+    assert _sent_schema(route) == {"yml": {"value": XMD_AS_JSON}, "json_schema": None}
 
 
 @pytest.mark.parametrize("call", _SCHEMA_CALLS)
