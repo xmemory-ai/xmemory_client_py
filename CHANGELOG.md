@@ -4,7 +4,8 @@ All notable changes to `xmemory-ai` are documented here.
 
 ## 0.29.0
 
-Schema text sent as XMD when it is XMD, and typed write refusals.
+An optional schema type that sends XMD written as JSON as XMD, and typed write
+refusals.
 
 ### Added
 
@@ -20,32 +21,34 @@ Schema text sent as XMD when it is XMD, and typed write refusals.
   write when it sends them.
   `None` while the write has not failed, and can be `None` on a failed write
   the server stored no code for; `error_detail` is unchanged.
+- The schema type of `create_instance`, `update_instance_schema` and
+  `dry_run_migration` is optional. With no type, an XMD schema written as JSON
+  is sent as XMD, as the decoded mapping, so every value reaches the schema as
+  JSON gave it: a JSON object whose every top-level key is one an XMD schema
+  has (`xmd_version`, `title`, `description`, `objects`, `relations`), whose
+  `objects` is a nonempty mapping, and which has an `xmd_version` key (whatever
+  the values of `objects`), `objects` whose values are all mappings with at
+  least one of them carrying `fields`, or both `objects` and `relations` given
+  as mappings, every value of `objects` a mapping. Such a schema whose names or
+  strings hold an unpaired UTF-16 surrogate, as a character or escaped, raises
+  `ValueError` before any request, since xmemory cannot take one, whatever else
+  it holds. Other JSON with no type, nested more than 64 mappings and lists
+  deep (the top level counting as one) or too deeply to decode and JSON holding
+  a value it cannot carry back (a number past a float's range, or an integer
+  with more digits than the interpreter converts) among it, is sent as JSON
+  Schema with the deprecation warning; text that is no JSON is sent as
+  `SchemaType.YML` sends it. Text passed as `SchemaType.JSON` or
+  `SchemaType.YML` is sent as before.
 
 ### Changed
 
-- An XMD schema written as JSON (a JSON object whose every top-level key is
-  one an XMD schema has: `xmd_version`, `title`, `description`, `objects`,
-  `relations`, with an `xmd_version` key, with `objects` whose values are
-  mappings, at least one of them with `fields`, or with both `objects` and
-  `relations` given as mappings, every value of `objects` a mapping, and with at
-  least one object type) passed as `SchemaType.JSON` is sent as
-  XMD by `create_instance`, `update_instance_schema` and `dry_run_migration`, as
-  the decoded mapping, so every value reaches the schema as JSON gave it. Text
-  passed as `SchemaType.YML` is sent as YML text, as before. Such a schema whose
-  names or strings hold an unpaired UTF-16 surrogate, as a character or
-  escaped, raises `ValueError` before any request, since xmemory cannot take
-  one, whatever else it holds. A JSON document with no object type, or nested
-  more than 64 mappings and lists deep (the top level counting as one) or too
-  deeply to decode, takes the JSON Schema route, as before, whatever it holds.
-  A schema holding a value JSON cannot carry back (a number past a float's
-  range, or an integer with more digits than the interpreter converts) takes
-  the JSON Schema route too, unless it holds an unpaired surrogate.
 
 ### Deprecated
 
-- JSON Schema input: any other text passed as `SchemaType.JSON` is still sent as
-  JSON Schema, and the call emits a `DeprecationWarning`. Send an XMD schema
-  (`SchemaType.YML`) instead.
+- JSON Schema input: text passed as `SchemaType.JSON`, and JSON with no type
+  that is no XMD schema, is still sent as JSON Schema, and the call emits a
+  `DeprecationWarning`. Send an XMD schema (`SchemaType.YML`, or XMD written as
+  JSON with no type) instead.
 
 ## 0.28.2
 

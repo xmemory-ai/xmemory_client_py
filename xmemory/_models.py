@@ -1293,18 +1293,33 @@ def _xmd_json(schema_text: str) -> dict[str, Any] | None:
     return parsed
 
 
-def build_instance_schema(schema_text: str, schema_type: SchemaType) -> _InstanceSchema:
+def _is_json(text: str) -> bool:
+    """Whether ``text`` is JSON, a document nested too deeply to decode and an integer too long to convert included."""
+    try:
+        json.loads(text, parse_int=_parse_int)
+    except RecursionError:
+        return True
+    except ValueError:
+        return False
+    return True
+
+
+def build_instance_schema(schema_text: str, schema_type: SchemaType | None) -> _InstanceSchema:
     """The schema payload for ``schema_text``.
 
-    YML text goes as XMD text. An XMD schema written as JSON goes as XMD too, as the decoded
-    mapping, so every value reaches the schema as JSON gave it; one holding a lone surrogate
-    raises ``ValueError`` before any request. Any other text goes as JSON Schema, which is
-    deprecated.
+    Text named ``SchemaType.YML`` goes as XMD text, and text named ``SchemaType.JSON`` as JSON
+    Schema, which is deprecated, as before. With no type named, the text decides: an XMD schema
+    written as JSON goes as XMD, as the decoded mapping, so every value reaches the schema as JSON
+    gave it, and one holding a lone surrogate raises ``ValueError`` before any request; other JSON
+    goes as JSON Schema; and text that is no JSON goes as XMD text.
     """
     if schema_type == SchemaType.YML:
         return _InstanceSchema(yml=_SchemaPayload(value=schema_text))
-    xmd = _xmd_json(schema_text)
-    if xmd is not None:
-        return _InstanceSchema(yml=_SchemaPayload(value=xmd))
+    if schema_type is None:
+        xmd = _xmd_json(schema_text)
+        if xmd is not None:
+            return _InstanceSchema(yml=_SchemaPayload(value=xmd))
+        if not _is_json(schema_text):
+            return _InstanceSchema(yml=_SchemaPayload(value=schema_text))
     warnings.warn(_JSON_SCHEMA_DEPRECATED, DeprecationWarning, stacklevel=3)
     return _InstanceSchema(json_schema=_SchemaPayload(value=schema_text))
