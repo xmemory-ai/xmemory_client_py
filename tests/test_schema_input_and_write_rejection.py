@@ -1,11 +1,13 @@
 """How schema text is sent, and what a refused write raises.
 
-Text passed as ``SchemaType.YML`` is sent as it is, and text passed as ``SchemaType.JSON`` as JSON Schema, with a
-``DeprecationWarning``, as before. With no type named, an XMD schema written as JSON is sent as XMD, as the decoded
-mapping; any other JSON text, a JSON Schema using ``objects`` as an annotation among it, as JSON Schema, with the
-warning; and text that is no JSON as it is. A write the server answers with ``VALIDATION_ERROR`` raises
-``WriteRejectedError``, an ``XmemoryAPIError``, carrying the server's ``rejection`` when it sends one; every other
-failure raises what it raised before. Write results carry the server's ``warnings``, empty when it sends none.
+Text passed as ``SchemaType.YML`` is sent as it is, and text passed as ``SchemaType.JSON`` as JSON Schema, as before;
+JSON Schema now also emits a ``DeprecationWarning``, which is new. With no type named, an XMD schema written as JSON is
+sent as XMD, as the decoded mapping; any other JSON text, a JSON Schema using ``objects`` as an annotation among it, as
+JSON Schema, with the warning; and text that is no JSON, a bare ``NaN`` or ``Infinity`` making it so, as it is. A write
+the server answers with ``VALIDATION_ERROR`` raises ``WriteRejectedError``, an ``XmemoryAPIError``, carrying the
+server's ``rejection`` when it sends one; every other failure raises what it raised before. Write results carry the
+server's ``warnings``, the result item's own when it has that key and the response's otherwise, empty when it sends
+none.
 """
 
 import json
@@ -279,7 +281,7 @@ def test_a_json_schema_is_still_sent_as_json_schema_and_warns_once(api, client):
 
 
 # Text a caller names as JSON goes as JSON Schema whatever it holds, as before: an XMD schema written as JSON among it,
-# one with a field format XMD does not take, and one holding a lone surrogate.
+# one with a field format XMD does not take, one holding a lone surrogate, and one holding a bare NaN.
 _NAMED_JSON = [
     XMD_AS_JSON,
     json.dumps(
@@ -295,8 +297,9 @@ _NAMED_JSON = [
         }
     ),
     '{"objects": {"Gadget": {"fields": {"label": {"type": "str", "default": "a\\ud800b"}}}}, "relations": {}}',
+    '{"objects": {"Gadget": {"fields": {"label": {"type": "str", "default": NaN}}}}, "relations": {}}',
 ]
-_NAMED_JSON_IDS = ["xmd written as json", "a field format xmd does not take", "a lone surrogate"]
+_NAMED_JSON_IDS = ["xmd written as json", "a field format xmd does not take", "a lone surrogate", "a bare nan"]
 
 
 @pytest.mark.parametrize("call", _SCHEMA_CALLS)
@@ -325,6 +328,57 @@ def test_text_that_is_no_json_with_no_type_named_is_sent_as_it_is(api, client, c
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         getattr(client.admin, call)(*_schema_args(call, text))
+    assert _sent_schema(route) == {"yml": {"value": text}, "json_schema": None}
+
+
+# JSON has no NaN or infinity token, though Python's decoder takes them, and a YAML loader reads each as a string.
+_BARE_CONSTANTS = ["NaN", "Infinity", "-Infinity"]
+
+
+def _flow_yaml_with(token: str) -> str:
+    """Flow YAML, JSON but for ``token`` standing bare as a field's default."""
+    return (
+        '{"objects": {"Gauge": {"fields": {"id": {"type": "str"}, "label": {"type": "str", "default": '
+        + token
+        + '}}, "primary_key": ["id"]}}, "relations": {}}'
+    )
+
+
+@pytest.mark.parametrize("call", _SCHEMA_CALLS)
+@pytest.mark.parametrize("token", _BARE_CONSTANTS)
+def test_text_holding_a_bare_nan_or_infinity_with_no_type_named_is_sent_as_it_is(api, client, token, call):
+    """Text holding a bare ``NaN`` or ``Infinity`` is no JSON, so with no type named it goes as XMD text, as
+    ``SchemaType.YML`` sends it, without a warning."""
+    text = _flow_yaml_with(token)
+    route = _schema_route(api, call)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        getattr(client.admin, call)(*_schema_args(call, text))
+    assert _sent_schema(route) == {"yml": {"value": text}, "json_schema": None}
+
+
+@pytest.mark.parametrize("call", _SCHEMA_CALLS)
+@pytest.mark.parametrize("token", _BARE_CONSTANTS)
+async def test_the_async_calls_send_text_holding_a_bare_nan_or_infinity_as_it_is(api, async_client, token, call):
+    text = _flow_yaml_with(token)
+    route = _schema_route(api, call)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        await getattr(async_client.admin, call)(*_schema_args(call, text))
+    assert _sent_schema(route) == {"yml": {"value": text}, "json_schema": None}
+
+
+def test_text_holding_a_bare_nan_beside_a_lone_surrogate_is_sent_as_it_is(api, client):
+    """The refusal of a lone surrogate is for XMD written as JSON: text a bare ``NaN`` makes no JSON goes as XMD text,
+    as ``SchemaType.YML`` sends it."""
+    text = (
+        '{"objects": {"Gauge": {"fields": {"label": {"type": "str", "default": NaN, "description": "a\\ud800b"}}}}, '
+        '"relations": {}}'
+    )
+    route = _instance_created(api)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        client.admin.create_instance(CLUSTER_ID, "inst", text)
     assert _sent_schema(route) == {"yml": {"value": text}, "json_schema": None}
 
 
@@ -538,9 +592,10 @@ def test_the_schema_update_and_its_dry_run_send_xmd_as_json_as_xmd(api, client):
     assert _sent_schema(dry_run) == {"yml": {"value": json.loads(XMD_AS_JSON)}, "json_schema": None}
 
 
-async def test_the_async_create_sends_xmd_as_json_as_xmd(api, async_client):
-    route = _instance_created(api)
-    await async_client.admin.create_instance(CLUSTER_ID, "inst", XMD_AS_JSON)
+@pytest.mark.parametrize("call", _SCHEMA_CALLS)
+async def test_the_async_calls_send_xmd_as_json_as_xmd(api, async_client, call):
+    route = _schema_route(api, call)
+    await getattr(async_client.admin, call)(*_schema_args(call, XMD_AS_JSON))
     assert _sent_schema(route) == {"yml": {"value": json.loads(XMD_AS_JSON)}, "json_schema": None}
 
 
