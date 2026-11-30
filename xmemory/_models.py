@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import sys
 import warnings
 from datetime import datetime
 from enum import Enum
@@ -1186,16 +1185,15 @@ _LONE_SURROGATE_REFUSED = (
     "The schema holds an unpaired UTF-16 surrogate in a name or a string, which xmemory cannot take, so nothing was "
     "sent. Remove it, or write the whole character."
 )
-# Why an XMD schema written as JSON with no object type is refused as a schema update's or a dry run's target.
-_NO_OBJECT_TYPE_REFUSED = (
-    "The schema has no object type, which an instance's schema needs, so nothing was sent. Give it at least one object "
-    "type."
-)
 
 
 # The root keys an XMD schema has, and the server's XMD model takes no other: a document with any other root key, a
 # JSON Schema's keywords among them, is no XMD schema.
 _XMD_ROOT_KEYS = frozenset({"xmd_version", "title", "description", "objects", "relations"})
+# How many mappings and lists deep an XMD schema written as JSON may nest, the root mapping counting as one, and still
+# go as XMD: a deeper document keeps the JSON Schema route it took before. A schema's own structure nests a few levels;
+# the rest is room for its values.
+_XMD_MAX_DEPTH = 64
 
 
 def _xmd_objects(objects: object) -> bool:
@@ -1208,8 +1206,8 @@ def _xmd_objects(objects: object) -> bool:
 
 
 def _xmd_maps(parsed: dict[str, Any]) -> bool:
-    """Whether ``parsed`` gives both of an XMD schema's maps, ``objects`` of mappings and ``relations``: an empty schema
-    is XMD too, though ``objects`` alone, empty, can be a JSON Schema's annotation."""
+    """Whether ``parsed`` gives both of an XMD schema's maps, ``objects`` of mappings and ``relations``, though
+    ``objects`` alone can be a JSON Schema's annotation."""
     objects, relations = parsed.get("objects"), parsed.get("relations")
     return (
         isinstance(objects, dict)
@@ -1232,8 +1230,8 @@ def _parse_int(token: str) -> int | _OversizedInt:
 
 class _Decoded:
     """What a walk of a decoded JSON value found: whether a name or a string holds a lone surrogate (an escaped one in
-    the text included, since decoding gives it), whether an integer was too long to convert, and how deep it nests.
-    Walked with a stack of its own, so a deeply nested schema cannot exhaust the call stack."""
+    the text included, since decoding gives it), whether an integer was too long to convert, and how many mappings and
+    lists deep it nests. Walked with a stack of its own, so a deeply nested schema cannot exhaust the call stack."""
 
     def __init__(self, value: object) -> None:
         self.lone_surrogate = self.oversized_int = False
@@ -1241,14 +1239,15 @@ class _Decoded:
         pending: list[tuple[object, int]] = [(value, 1)]
         while pending:
             found, depth = pending.pop()
-            self.depth = max(self.depth, depth)
             if isinstance(found, _OversizedInt):
                 self.oversized_int = True
             elif isinstance(found, str):
                 self.lone_surrogate = self.lone_surrogate or _lone_surrogate_in(found)
             elif isinstance(found, list):
+                self.depth = max(self.depth, depth)
                 pending.extend((member, depth + 1) for member in found)
             elif isinstance(found, dict):
+                self.depth = max(self.depth, depth)
                 for name, member in found.items():
                     self.lone_surrogate = self.lone_surrogate or (isinstance(name, str) and _lone_surrogate_in(name))
                     pending.append((member, depth + 1))
@@ -1261,9 +1260,9 @@ def _lone_surrogate_in(text: str) -> bool:
 def _xmd_json(schema_text: str) -> dict[str, Any] | None:
     """``schema_text`` decoded, when it is an XMD schema written as JSON: a JSON object whose every root key is one
     an XMD schema has, with an ``xmd_version``, ``objects`` shaped as XMD's object types, or both ``objects`` and
-    ``relations`` as mappings, and whose values JSON can write back. ``None`` otherwise, for a document nested too
-    deeply to decode, or deeper than half the interpreter's recursion limit, too. Raises ``ValueError`` for one whose
-    names or strings hold a lone surrogate."""
+    ``relations`` as mappings, with at least one object type, nested no deeper than ``_XMD_MAX_DEPTH``, and whose
+    values JSON can write back. ``None`` otherwise, for a document nested too deeply to decode too. Raises
+    ``ValueError`` for one that would go as XMD and whose names or strings hold a lone surrogate."""
     try:
         parsed = json.loads(schema_text, parse_int=_parse_int)
     except (ValueError, RecursionError):
@@ -1272,14 +1271,20 @@ def _xmd_json(schema_text: str) -> dict[str, Any] | None:
         return None
     if "xmd_version" not in parsed and not _xmd_objects(parsed.get("objects")) and not _xmd_maps(parsed):
         return None
+    # A document with no object type, or nested deeper than ``_XMD_MAX_DEPTH``, keeps the text on the route it took
+    # before, whatever else it holds.
+    objects = parsed.get("objects")
+    if not (isinstance(objects, dict) and objects):
+        return None
+    decoded = _Decoded(parsed)
+    if decoded.depth > _XMD_MAX_DEPTH:
+        return None
     # A lone surrogate, as a character or escaped, in a name or a string, is refused, since xmemory cannot take one,
     # whatever else the document holds. A number the request could not write back, as ``1e400`` decodes to infinity
-    # or an integer too long to convert, keeps the text on the route it took before; so does a document deep enough
-    # that the request, which nests it a few levels further, could not be encoded.
-    decoded = _Decoded(parsed)
+    # or an integer too long to convert, keeps the text on the route it took before.
     if decoded.lone_surrogate:
         raise ValueError(_LONE_SURROGATE_REFUSED)
-    if decoded.oversized_int or decoded.depth > sys.getrecursionlimit() // 2:
+    if decoded.oversized_int:
         return None
     try:
         json.dumps(parsed, allow_nan=False)
@@ -1288,22 +1293,18 @@ def _xmd_json(schema_text: str) -> dict[str, Any] | None:
     return parsed
 
 
-def build_instance_schema(schema_text: str, schema_type: SchemaType, *, replacing: bool = False) -> _InstanceSchema:
+def build_instance_schema(schema_text: str, schema_type: SchemaType) -> _InstanceSchema:
     """The schema payload for ``schema_text``.
 
     YML text goes as XMD text. An XMD schema written as JSON goes as XMD too, as the decoded
     mapping, so every value reaches the schema as JSON gave it; one holding a lone surrogate
-    raises ``ValueError`` before any request, and so does one with no object type when it is
-    ``replacing`` an instance's schema (a schema update or a dry run of one). Any other text
-    goes as JSON Schema, which is deprecated.
+    raises ``ValueError`` before any request. Any other text goes as JSON Schema, which is
+    deprecated.
     """
     if schema_type == SchemaType.YML:
         return _InstanceSchema(yml=_SchemaPayload(value=schema_text))
     xmd = _xmd_json(schema_text)
     if xmd is not None:
-        objects = xmd.get("objects")
-        if replacing and not (isinstance(objects, dict) and objects):
-            raise ValueError(_NO_OBJECT_TYPE_REFUSED)
         return _InstanceSchema(yml=_SchemaPayload(value=xmd))
     warnings.warn(_JSON_SCHEMA_DEPRECATED, DeprecationWarning, stacklevel=3)
     return _InstanceSchema(json_schema=_SchemaPayload(value=schema_text))

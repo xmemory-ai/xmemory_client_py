@@ -175,7 +175,7 @@ def test_a_json_schema_using_objects_as_an_annotation_keeps_the_json_schema_rout
 @pytest.mark.parametrize(
     "schema",
     [
-        {"xmd_version": "v1", "objects": {}},
+        {"xmd_version": "v1", "objects": {"Widget": {"description": "Its fields are still to come."}}},
         {"objects": {**XMD_OBJECTS, "Widget": {"description": "Its fields are still to come."}}},
         {"objects": {"Widget": {"description": "Its fields are still to come."}}, "relations": {}},
     ],
@@ -193,18 +193,60 @@ def test_xmd_signed_by_its_version_one_object_with_fields_or_both_its_maps_is_se
     assert _sent_schema(route) == {"yml": {"value": schema}, "json_schema": None}
 
 
-def test_an_empty_xmd_schema_goes_as_xmd_and_the_servers_refusal_of_it_reaches_the_caller(api, client):
-    """An empty schema, both its maps given, goes as the XMD mapping it is, and the 422 the server answers a schema with
-    no object type with is raised as it came."""
-    schema = {"title": "Bootstrap", "objects": {}, "relations": {}}
-    route = api.post(f"/clusters/{CLUSTER_ID}/instances").mock(
-        return_value=httpx.Response(422, json=_error("VALIDATION_ERROR", "The schema has no object type."))
+_SCHEMA_CALLS = ["create_instance", "update_instance_schema", "dry_run_migration"]
+
+
+def _schema_route(api: respx.MockRouter, call: str) -> respx.Route:
+    if call == "create_instance":
+        return _instance_created(api)
+    if call == "update_instance_schema":
+        return api.put(f"/instances/{INSTANCE_ID}/schema").mock(
+            return_value=httpx.Response(200, json=_ok([{"id": INSTANCE_ID, "cluster_id": CLUSTER_ID, "name": "inst"}]))
+        )
+    return api.post(f"/instances/{INSTANCE_ID}/migrations/dry_run").mock(
+        return_value=httpx.Response(200, json=_ok([{"instance_id": INSTANCE_ID, "current_version": 1}]))
     )
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        with pytest.raises(XmemoryAPIError, match="The schema has no object type."):
-            client.admin.create_instance(CLUSTER_ID, "inst", json.dumps(schema), SchemaType.JSON)
-    assert _sent_schema(route) == {"yml": {"value": schema}, "json_schema": None}
+
+
+def _schema_args(call: str, text: str) -> tuple:
+    return (
+        (CLUSTER_ID, "inst", text, SchemaType.JSON)
+        if call == "create_instance"
+        else (INSTANCE_ID, text, SchemaType.JSON)
+    )
+
+
+_OBJECTLESS = [
+    {"objects": {}, "relations": {}},
+    {"title": "Bootstrap", "objects": {}, "relations": {}},
+    {"description": "A registry of gadgets, each with a label.", "objects": {}, "relations": {}},
+    {"xmd_version": "v1"},
+]
+_OBJECTLESS_IDS = ["both maps empty", "a title beside empty maps", "a description beside empty maps", "a version alone"]
+
+
+@pytest.mark.parametrize("call", _SCHEMA_CALLS)
+@pytest.mark.parametrize("schema", _OBJECTLESS, ids=_OBJECTLESS_IDS)
+def test_a_schema_with_no_object_type_keeps_the_json_schema_route(api, client, schema, call):
+    """With no object type there is no XMD schema to store as written, so the text goes by the JSON Schema route, as
+    before."""
+    text = json.dumps(schema)
+    route = _schema_route(api, call)
+    with pytest.warns(DeprecationWarning):
+        getattr(client.admin, call)(*_schema_args(call, text))
+    assert _sent_schema(route) == {"yml": None, "json_schema": {"value": text}}
+
+
+@pytest.mark.parametrize("call", _SCHEMA_CALLS)
+@pytest.mark.parametrize("schema", _OBJECTLESS, ids=_OBJECTLESS_IDS)
+async def test_the_async_calls_keep_the_json_schema_route_for_a_schema_with_no_object_type(
+    api, async_client, schema, call
+):
+    text = json.dumps(schema)
+    route = _schema_route(api, call)
+    with pytest.warns(DeprecationWarning):
+        await getattr(async_client.admin, call)(*_schema_args(call, text))
+    assert _sent_schema(route) == {"yml": None, "json_schema": {"value": text}}
 
 
 @pytest.mark.parametrize("text", ["true", "[]", "12"], ids=["true", "a list", "a number"])
@@ -294,19 +336,42 @@ def test_a_lone_surrogate_beside_an_integer_too_long_to_convert_is_still_refused
             getattr(client.admin, call)(*args)
 
 
-def test_xmd_nested_past_half_the_recursion_limit_keeps_the_json_schema_route(api, client):
-    """The request nests the schema a few levels further, and encoding it could then exhaust the interpreter's stack,
-    so a document deeper than half its recursion limit is sent as its text, by the JSON Schema route."""
-    depth = sys.getrecursionlimit() // 2
-    text = (
-        '{"objects": {"Gauge": {"fields": {"reading": {"type": "json", "default": '
-        + "[" * depth
-        + "]" * depth
-        + '}}}}, "relations": {}}'
+# The most mappings and lists deep an XMD schema written as JSON goes as XMD, its root mapping counting as one; a
+# deeper one keeps the JSON Schema route.
+_DEEPEST_XMD = 64
+
+
+def _nested_xmd(depth: int, *, description: str = "A gauge.", inner: str = "") -> str:
+    """An XMD schema written as JSON nesting *depth* mappings and lists: a field's default holds lists inside lists, the
+    first of them at the sixth level (root, ``objects``, the type, ``fields``, the field, its ``default``), the
+    innermost holding *inner*."""
+    lists = depth - 5
+    return (
+        '{"objects": {"Gauge": {"description": "' + description + '", "fields": {"reading": {"type": "json", '
+        '"default": ' + "[" * lists + inner + "]" * lists + '}}}}, "relations": {}}'
     )
-    route = _instance_created(api)
+
+
+@pytest.mark.parametrize("call", _SCHEMA_CALLS)
+@pytest.mark.parametrize("inner", ["", "1"], ids=["an empty list innermost", "a number innermost"])
+def test_xmd_nested_64_levels_goes_as_xmd(api, client, inner, call):
+    """A value inside the deepest list is no level of its own."""
+    text = _nested_xmd(_DEEPEST_XMD, inner=inner)
+    route = _schema_route(api, call)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        getattr(client.admin, call)(*_schema_args(call, text))
+    assert _sent_schema(route) == {"yml": {"value": json.loads(text)}, "json_schema": None}
+
+
+@pytest.mark.parametrize("call", _SCHEMA_CALLS)
+def test_xmd_nested_past_64_levels_keeps_the_json_schema_route(api, client, call):
+    """A document nested more than 64 mappings and lists deep is sent as its text, by the JSON Schema route, as
+    before."""
+    text = _nested_xmd(_DEEPEST_XMD + 1)
+    route = _schema_route(api, call)
     with pytest.warns(DeprecationWarning):
-        client.admin.create_instance(CLUSTER_ID, "inst", text, SchemaType.JSON)
+        getattr(client.admin, call)(*_schema_args(call, text))
     assert _sent_schema(route) == {"yml": None, "json_schema": {"value": text}}
 
 
@@ -348,26 +413,23 @@ def test_a_lone_surrogate_beside_a_number_past_a_floats_range_is_still_refused(a
             getattr(client.admin, call)(*args)
 
 
-_OBJECTLESS = [{"objects": {}, "relations": {}}, {"xmd_version": "v1"}]
-_OBJECTLESS_IDS = ["both maps empty", "a version alone"]
-
-
-@pytest.mark.parametrize("call", ["update_instance_schema", "dry_run_migration"])
-@pytest.mark.parametrize("schema", _OBJECTLESS, ids=_OBJECTLESS_IDS)
-def test_a_schema_update_or_its_dry_run_refuses_an_xmd_schema_with_no_object_type(api, client, schema, call):
-    """An instance's schema needs an object type, so a target with none is refused before any request; a create sends
-    it, and the server answers that itself (the empty schema's own test)."""
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        with pytest.raises(ValueError, match="no object type"):
-            getattr(client.admin, call)(INSTANCE_ID, json.dumps(schema), SchemaType.JSON)
-
-
-@pytest.mark.parametrize("call", ["update_instance_schema", "dry_run_migration"])
-@pytest.mark.parametrize("schema", _OBJECTLESS, ids=_OBJECTLESS_IDS)
-async def test_the_async_update_and_dry_run_refuse_an_xmd_schema_with_no_object_type(api, async_client, schema, call):
-    with pytest.raises(ValueError, match="no object type"):
-        await getattr(async_client.admin, call)(INSTANCE_ID, json.dumps(schema), SchemaType.JSON)
+@pytest.mark.parametrize("call", _SCHEMA_CALLS)
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"description": "a\\ud800b", "objects": {}, "relations": {}}',
+        _nested_xmd(_DEEPEST_XMD + 1, description="a\\ud800b"),
+        _nested_xmd(100_005, description="a\\ud800b"),
+    ],
+    ids=["no object type", "nested past 64 levels", "nested too deeply to decode"],
+)
+def test_a_lone_surrogate_in_text_that_keeps_the_json_schema_route_is_sent_as_before(api, client, text, call):
+    """The refusal is for a schema that would go as XMD: text that keeps the JSON Schema route goes as it did before,
+    whatever it holds."""
+    route = _schema_route(api, call)
+    with pytest.warns(DeprecationWarning):
+        getattr(client.admin, call)(*_schema_args(call, text))
+    assert _sent_schema(route) == {"yml": None, "json_schema": {"value": text}}
 
 
 @pytest.mark.parametrize("text", _UNPAIRED, ids=_UNPAIRED_IDS)
@@ -629,6 +691,17 @@ def test_a_failed_status_takes_its_rejection_from_details_alone(api, client):
     api.post(f"/instances/{INSTANCE_ID}/write_status").mock(return_value=httpx.Response(200, json=_ok([item])))
     status = client.instance(INSTANCE_ID).write_status("w-1")
     assert status.error is not None and status.error.rejection is None
+
+
+def test_a_failed_status_takes_details_rejection_over_a_mapping_of_that_name_beside_it(api, client):
+    """Both hold a mapping: the one in ``details`` is the rejection, whatever the error carries itself."""
+    beside = {"summary": "Another invented summary.", "entries": []}
+    error = {"code": "VALIDATION_ERROR", "message": "An invented refusal.", "rejection": beside}
+    error["details"] = {"rejection": REJECTION}
+    item = {"write_id": "w-1", "write_status": "failed", "error_detail": "An invented refusal.", "error": error}
+    api.post(f"/instances/{INSTANCE_ID}/write_status").mock(return_value=httpx.Response(200, json=_ok([item])))
+    status = client.instance(INSTANCE_ID).write_status("w-1")
+    assert status.error is not None and status.error.rejection == REJECTION
 
 
 def test_a_failed_status_the_server_stored_no_code_for_has_no_error_and_keeps_its_detail(api, client):
