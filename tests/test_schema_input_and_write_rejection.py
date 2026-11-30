@@ -146,6 +146,8 @@ ROOT_KEYWORDS = {
         {"objects": {**XMD_OBJECTS, "source": "CRM"}, "relations": {}},
         {"relations": {}},
         {"xmd_version": "v1", "type": "object", "properties": {"label": {"type": "string"}}},
+        {"xmd_version": "v1", "objects": "Gadget notes"},
+        {"xmd_version": "v1", "objects": ["Gadget"]},
     ],
     ids=[
         "properties and type",
@@ -162,6 +164,8 @@ ROOT_KEYWORDS = {
         "objects mixing a type and a string beside relations",
         "relations without objects",
         "xmd_version beside a JSON Schema's keywords",
+        "xmd_version beside objects that is text",
+        "xmd_version beside objects that is a list",
     ],
 )
 def test_a_json_schema_using_objects_as_an_annotation_keeps_the_json_schema_route(api, client, document):
@@ -341,22 +345,30 @@ def test_a_lone_surrogate_beside_an_integer_too_long_to_convert_is_still_refused
 _DEEPEST_XMD = 64
 
 
-def _nested_xmd(depth: int, *, description: str = "A gauge.", inner: str = "") -> str:
-    """An XMD schema written as JSON nesting *depth* mappings and lists: a field's default holds lists inside lists, the
-    first of them at the sixth level (root, ``objects``, the type, ``fields``, the field, its ``default``), the
-    innermost holding *inner*."""
-    lists = depth - 5
+def _nested_xmd(depth: int, *, description: str = "A gauge.", inner: str = "", mappings: bool = False) -> str:
+    """An XMD schema written as JSON nesting *depth* mappings and lists: a field's default holds lists inside lists, or
+    with *mappings* mappings inside mappings, the first of them at the sixth level (root, ``objects``, the type,
+    ``fields``, the field, its ``default``), the innermost holding *inner*."""
+    levels = depth - 5
+    if mappings:
+        default = '{"k": ' * (levels - 1) + "{" + inner + "}" + "}" * (levels - 1)
+    else:
+        default = "[" * levels + inner + "]" * levels
     return (
         '{"objects": {"Gauge": {"description": "' + description + '", "fields": {"reading": {"type": "json", '
-        '"default": ' + "[" * lists + inner + "]" * lists + '}}}}, "relations": {}}'
+        '"default": ' + default + '}}}}, "relations": {}}'
     )
 
 
 @pytest.mark.parametrize("call", _SCHEMA_CALLS)
-@pytest.mark.parametrize("inner", ["", "1"], ids=["an empty list innermost", "a number innermost"])
-def test_xmd_nested_64_levels_goes_as_xmd(api, client, inner, call):
+@pytest.mark.parametrize(
+    ("inner", "mappings"),
+    [("", False), ("1", False), ("", True)],
+    ids=["an empty list innermost", "a number innermost", "mappings only"],
+)
+def test_xmd_nested_64_levels_goes_as_xmd(api, client, inner, mappings, call):
     """A value inside the deepest list is no level of its own."""
-    text = _nested_xmd(_DEEPEST_XMD, inner=inner)
+    text = _nested_xmd(_DEEPEST_XMD, inner=inner, mappings=mappings)
     route = _schema_route(api, call)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
@@ -365,10 +377,11 @@ def test_xmd_nested_64_levels_goes_as_xmd(api, client, inner, call):
 
 
 @pytest.mark.parametrize("call", _SCHEMA_CALLS)
-def test_xmd_nested_past_64_levels_keeps_the_json_schema_route(api, client, call):
+@pytest.mark.parametrize("mappings", [False, True], ids=["lists", "mappings only"])
+def test_xmd_nested_past_64_levels_keeps_the_json_schema_route(api, client, mappings, call):
     """A document nested more than 64 mappings and lists deep is sent as its text, by the JSON Schema route, as
     before."""
-    text = _nested_xmd(_DEEPEST_XMD + 1)
+    text = _nested_xmd(_DEEPEST_XMD + 1, mappings=mappings)
     route = _schema_route(api, call)
     with pytest.warns(DeprecationWarning):
         getattr(client.admin, call)(*_schema_args(call, text))
@@ -517,6 +530,19 @@ def test_a_refused_write_without_a_rejection_still_raises_write_rejected_error(a
     error = raised.value
     assert isinstance(error, WriteRejectedError)
     assert error.rejection is None
+
+
+def test_a_refused_write_whose_rejection_is_no_mapping_has_none_and_keeps_its_details(api, client):
+    """``rejection`` is the details' mapping of that name: a list there is no rejection, and the details stay as
+    sent."""
+    details = {"rejection": ["invalid"], "hint": "x"}
+    api.post(f"/instances/{INSTANCE_ID}/write").mock(
+        return_value=httpx.Response(400, json=_error("VALIDATION_ERROR", "An invented refusal.", details=details))
+    )
+    with pytest.raises(WriteRejectedError) as raised:
+        client.instance(INSTANCE_ID).write("A teal gadget.")
+    assert raised.value.rejection is None
+    assert raised.value.details == details
 
 
 def test_write_async_raises_write_rejected_error_too(api, client):
