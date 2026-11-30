@@ -4,7 +4,7 @@ import json
 import warnings
 from datetime import datetime
 from enum import Enum
-from typing import Any, Literal, Union
+from typing import Any, Literal, NoReturn, Union
 
 from pydantic import BaseModel, Field, model_serializer, model_validator
 
@@ -1228,6 +1228,12 @@ def _parse_int(token: str) -> int | _OversizedInt:
         return _OversizedInt(token)
 
 
+def _refuse_constant(token: str) -> NoReturn:
+    """Refuses a bare ``NaN``, ``Infinity`` or ``-Infinity``, which Python's decoder takes but JSON forbids, so text
+    holding one is no JSON (a YAML loader reads such a token as a string)."""
+    raise ValueError(f"{token} is no JSON")
+
+
 class _Decoded:
     """What a walk of a decoded JSON value found: whether a name or a string holds a lone surrogate (an escaped one in
     the text included, since decoding gives it), whether an integer was too long to convert, and how many mappings and
@@ -1261,10 +1267,10 @@ def _xmd_json(schema_text: str) -> dict[str, Any] | None:
     """``schema_text`` decoded, when it is an XMD schema written as JSON: a JSON object whose every root key is one
     an XMD schema has, with an ``xmd_version``, ``objects`` shaped as XMD's object types, or both ``objects`` and
     ``relations`` as mappings, with at least one object type, nested no deeper than ``_XMD_MAX_DEPTH``, and whose
-    values JSON can write back. ``None`` otherwise, for a document nested too deeply to decode too. Raises
-    ``ValueError`` for one that would go as XMD and whose names or strings hold a lone surrogate."""
+    values JSON can write back. ``None`` otherwise, for a document nested too deeply to decode and for text that is
+    no JSON too. Raises ``ValueError`` for one that would go as XMD and whose names or strings hold a lone surrogate."""
     try:
-        parsed = json.loads(schema_text, parse_int=_parse_int)
+        parsed = json.loads(schema_text, parse_int=_parse_int, parse_constant=_refuse_constant)
     except (ValueError, RecursionError):
         return None
     if not isinstance(parsed, dict) or not parsed.keys() <= _XMD_ROOT_KEYS:
@@ -1294,9 +1300,10 @@ def _xmd_json(schema_text: str) -> dict[str, Any] | None:
 
 
 def _is_json(text: str) -> bool:
-    """Whether ``text`` is JSON, a document nested too deeply to decode and an integer too long to convert included."""
+    """Whether ``text`` is JSON, a document nested too deeply to decode and an integer too long to convert included,
+    and text holding a bare ``NaN``, ``Infinity`` or ``-Infinity`` not."""
     try:
-        json.loads(text, parse_int=_parse_int)
+        json.loads(text, parse_int=_parse_int, parse_constant=_refuse_constant)
     except RecursionError:
         return True
     except ValueError:
@@ -1311,7 +1318,8 @@ def build_instance_schema(schema_text: str, schema_type: SchemaType | None) -> _
     Schema, which is deprecated, as before. With no type named, the text decides: an XMD schema
     written as JSON goes as XMD, as the decoded mapping, so every value reaches the schema as JSON
     gave it, and one holding a lone surrogate raises ``ValueError`` before any request; other JSON
-    goes as JSON Schema; and text that is no JSON goes as XMD text.
+    goes as JSON Schema; and text that is no JSON, a bare ``NaN`` or ``Infinity`` making it so,
+    goes as XMD text.
     """
     if schema_type == SchemaType.YML:
         return _InstanceSchema(yml=_SchemaPayload(value=schema_text))

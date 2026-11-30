@@ -645,7 +645,10 @@ except WriteRejectedError as error:
 
 `write` and `write_async` results, and `write_status`, carry `warnings`: the
 notes the server attached to the write, each a dict with `code` and `message`
-as the server sent it. The list is empty when it sent none.
+as the server sent it. A `write` or `write_async` result takes the result
+item's own `warnings` when the item has that key, an empty list included, and
+the response's otherwise; `write_status` takes its status item's. The list is
+empty when the server sent none.
 
 A failed write's `write_status` carries `error`, a `WriteError`: its `code` and
 `message` are the failed write's, its `details` are the error's details as the
@@ -663,8 +666,8 @@ YAML, or JSON with the same keys. The schema type is optional on
 - Text passed as `SchemaType.YML` is sent as it is, for the server to read as
   YAML, which refuses JSON indented with tabs.
 - Text passed as `SchemaType.JSON` is sent as JSON Schema, as before, whatever it
-  holds. JSON Schema is deprecated: the call emits a `DeprecationWarning`, and
-  you should send an XMD schema instead.
+  holds. JSON Schema is deprecated: the call now emits a `DeprecationWarning`,
+  and you should send an XMD schema instead.
 - With no type, the text decides. It is sent as XMD, as the decoded mapping, so
   every value reaches the schema as JSON gave it, when its top level is a JSON
   object whose every key is one an XMD schema has (`xmd_version`, `title`,
@@ -679,7 +682,8 @@ YAML, or JSON with the same keys. The schema type is optional on
   deeply to decode, and JSON holding a value the request could not carry back
   as JSON, such as a number past a float's range, is sent as JSON Schema with
   the warning, as is any other JSON; text that is no JSON is sent as it is, as
-  `SchemaType.YML` sends it.
+  `SchemaType.YML` sends it, and a bare `NaN`, `Infinity` or `-Infinity`, which
+  JSON forbids, makes text no JSON.
 
 ```yaml
 objects:

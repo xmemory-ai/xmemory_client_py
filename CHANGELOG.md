@@ -15,7 +15,9 @@ refusals.
   structured details of the refused write when the response carries them, as a
   plain dict, and is `None` otherwise.
 - `warnings` on `WriteResult`, `AsyncWriteResult` and `WriteStatusResult`: the
-  notes the server attached to the write, empty when it sent none.
+  notes the server attached to the write, empty when it sent none. A write
+  result takes its item's own `warnings` when the item has that key and the
+  response's otherwise; a status takes its status item's.
 - `WriteStatusResult.error`, a `WriteError`: a failed write's `code`,
   `message` and `details`, and in `rejection` the server's details of a refused
   write when it sends them.
@@ -36,7 +38,8 @@ refusals.
   deep (the top level counting as one) or too deeply to decode and JSON holding
   a value it cannot carry back (a number past a float's range, or an integer
   with more digits than the interpreter converts) among it, is sent as JSON
-  Schema with the deprecation warning; text that is no JSON is sent as
+  Schema with the deprecation warning; text that is no JSON, a bare `NaN`,
+  `Infinity` or `-Infinity` (which JSON forbids) making it so, is sent as
   `SchemaType.YML` sends it. Text passed as `SchemaType.JSON` or
   `SchemaType.YML` is sent as before.
 
