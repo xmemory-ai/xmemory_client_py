@@ -1,8 +1,9 @@
 """How schema text is sent, and what a refused write raises.
 
-An XMD schema written as JSON, passed as ``SchemaType.JSON``, is sent as XMD, as the decoded mapping; text passed as
-``SchemaType.YML`` is sent as it is; any other JSON text, a JSON Schema using ``objects`` as an annotation among it, is
-sent as JSON Schema, with a ``DeprecationWarning``. A write the server answers with ``VALIDATION_ERROR`` raises
+Text passed as ``SchemaType.YML`` is sent as it is, and text passed as ``SchemaType.JSON`` as JSON Schema, with a
+``DeprecationWarning``, as before. With no type named, an XMD schema written as JSON is sent as XMD, as the decoded
+mapping; any other JSON text, a JSON Schema using ``objects`` as an annotation among it, as JSON Schema, with the
+warning; and text that is no JSON as it is. A write the server answers with ``VALIDATION_ERROR`` raises
 ``WriteRejectedError``, an ``XmemoryAPIError``, carrying the server's ``rejection`` when it sends one; every other
 failure raises what it raised before. Write results carry the server's ``warnings``, empty when it sends none.
 """
@@ -82,7 +83,7 @@ def test_an_xmd_schema_written_as_json_is_sent_as_xmd_as_the_decoded_mapping_wit
     route = _instance_created(api)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        client.admin.create_instance(CLUSTER_ID, "inst", XMD_AS_JSON, SchemaType.JSON)
+        client.admin.create_instance(CLUSTER_ID, "inst", XMD_AS_JSON)
     assert _sent_schema(route) == {"yml": {"value": json.loads(XMD_AS_JSON)}, "json_schema": None}
 
 
@@ -99,7 +100,7 @@ def test_xmd_written_as_json_reaches_the_schema_with_every_value_as_json_gave_it
     schema = {"objects": {"Gadget": gadget}}
     text = json.dumps(schema, indent="\t")
     route = _instance_created(api)
-    client.admin.create_instance(CLUSTER_ID, "inst", text, SchemaType.JSON)
+    client.admin.create_instance(CLUSTER_ID, "inst", text)
     assert _sent_schema(route) == {"yml": {"value": schema}, "json_schema": None}
 
 
@@ -148,6 +149,7 @@ ROOT_KEYWORDS = {
         {"xmd_version": "v1", "type": "object", "properties": {"label": {"type": "string"}}},
         {"xmd_version": "v1", "objects": "Gadget notes"},
         {"xmd_version": "v1", "objects": ["Gadget"]},
+        {"objects": {"Gadget": {"description": "metadata"}}, "relations": []},
     ],
     ids=[
         "properties and type",
@@ -166,13 +168,14 @@ ROOT_KEYWORDS = {
         "xmd_version beside a JSON Schema's keywords",
         "xmd_version beside objects that is text",
         "xmd_version beside objects that is a list",
+        "a type without fields beside relations that is no map",
     ],
 )
 def test_a_json_schema_using_objects_as_an_annotation_keeps_the_json_schema_route(api, client, document):
     text = json.dumps(document)
     route = _instance_created(api)
     with pytest.warns(DeprecationWarning):
-        client.admin.create_instance(CLUSTER_ID, "inst", text, SchemaType.JSON)
+        client.admin.create_instance(CLUSTER_ID, "inst", text)
     assert _sent_schema(route) == {"yml": None, "json_schema": {"value": text}}
 
 
@@ -193,7 +196,7 @@ def test_xmd_signed_by_its_version_one_object_with_fields_or_both_its_maps_is_se
     route = _instance_created(api)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        client.admin.create_instance(CLUSTER_ID, "inst", json.dumps(schema), SchemaType.JSON)
+        client.admin.create_instance(CLUSTER_ID, "inst", json.dumps(schema))
     assert _sent_schema(route) == {"yml": {"value": schema}, "json_schema": None}
 
 
@@ -213,11 +216,7 @@ def _schema_route(api: respx.MockRouter, call: str) -> respx.Route:
 
 
 def _schema_args(call: str, text: str) -> tuple:
-    return (
-        (CLUSTER_ID, "inst", text, SchemaType.JSON)
-        if call == "create_instance"
-        else (INSTANCE_ID, text, SchemaType.JSON)
-    )
+    return (CLUSTER_ID, "inst", text) if call == "create_instance" else (INSTANCE_ID, text)
 
 
 _OBJECTLESS = [
@@ -257,7 +256,7 @@ async def test_the_async_calls_keep_the_json_schema_route_for_a_schema_with_no_o
 def test_json_whose_root_is_no_object_keeps_the_json_schema_route(api, client, text):
     route = _instance_created(api)
     with pytest.warns(DeprecationWarning):
-        client.admin.create_instance(CLUSTER_ID, "inst", text, SchemaType.JSON)
+        client.admin.create_instance(CLUSTER_ID, "inst", text)
     assert _sent_schema(route) == {"yml": None, "json_schema": {"value": text}}
 
 
@@ -265,7 +264,7 @@ def test_json_nested_too_deeply_to_decode_keeps_the_json_schema_route(api, clien
     text = '{"objects": {}, "examples": ' + "[" * 100_000 + "]" * 100_000 + "}"
     route = _instance_created(api)
     with pytest.warns(DeprecationWarning):
-        client.admin.create_instance(CLUSTER_ID, "inst", text, SchemaType.JSON)
+        client.admin.create_instance(CLUSTER_ID, "inst", text)
     assert _sent_schema(route) == {"yml": None, "json_schema": {"value": text}}
 
 
@@ -279,13 +278,63 @@ def test_a_json_schema_is_still_sent_as_json_schema_and_warns_once(api, client):
     assert _sent_schema(route) == {"yml": None, "json_schema": {"value": JSON_SCHEMA}}
 
 
+# Text a caller names as JSON goes as JSON Schema whatever it holds, as before: an XMD schema written as JSON among it,
+# one with a field format XMD does not take, and one holding a lone surrogate.
+_NAMED_JSON = [
+    XMD_AS_JSON,
+    json.dumps(
+        {
+            "description": "A registry of gadgets.",
+            "objects": {
+                "Gadget": {
+                    "fields": {"sku": {"type": "str", "format": {"kind": "metadata"}}},
+                    "primary_key": ["sku"],
+                }
+            },
+            "relations": {},
+        }
+    ),
+    '{"objects": {"Gadget": {"fields": {"label": {"type": "str", "default": "a\\ud800b"}}}}, "relations": {}}',
+]
+_NAMED_JSON_IDS = ["xmd written as json", "a field format xmd does not take", "a lone surrogate"]
+
+
+@pytest.mark.parametrize("call", _SCHEMA_CALLS)
+@pytest.mark.parametrize("text", _NAMED_JSON, ids=_NAMED_JSON_IDS)
+def test_text_named_json_goes_as_json_schema_whatever_it_holds(api, client, text, call):
+    route = _schema_route(api, call)
+    with pytest.warns(DeprecationWarning):
+        getattr(client.admin, call)(*_schema_args(call, text), SchemaType.JSON)
+    assert _sent_schema(route) == {"yml": None, "json_schema": {"value": text}}
+
+
+@pytest.mark.parametrize("call", _SCHEMA_CALLS)
+@pytest.mark.parametrize("text", _NAMED_JSON, ids=_NAMED_JSON_IDS)
+async def test_the_async_calls_send_text_named_json_as_json_schema_whatever_it_holds(api, async_client, text, call):
+    route = _schema_route(api, call)
+    with pytest.warns(DeprecationWarning):
+        await getattr(async_client.admin, call)(*_schema_args(call, text), SchemaType.JSON)
+    assert _sent_schema(route) == {"yml": None, "json_schema": {"value": text}}
+
+
+@pytest.mark.parametrize("call", _SCHEMA_CALLS)
+def test_text_that_is_no_json_with_no_type_named_is_sent_as_it_is(api, client, call):
+    """With no type named, text that is no JSON goes as XMD text, as ``SchemaType.YML`` sends it."""
+    text = "objects:\n  Gadget:\n    fields:\n      label: {type: str}\n"
+    route = _schema_route(api, call)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        getattr(client.admin, call)(*_schema_args(call, text))
+    assert _sent_schema(route) == {"yml": {"value": text}, "json_schema": None}
+
+
 def test_xmd_written_as_json_with_a_number_json_cannot_write_back_keeps_the_route_it_took_before(api, client):
     """``1e400`` decodes to infinity, which could not go back into the request, so the text is sent as it is, by the
     JSON Schema route, as before."""
     text = '{"objects": {"Gauge": {"fields": {"reading": {"type": "float", "x-limit": 1e400}}}}, "relations": {}}'
     route = _instance_created(api)
     with pytest.warns(DeprecationWarning):
-        client.admin.create_instance(CLUSTER_ID, "inst", text, SchemaType.JSON)
+        client.admin.create_instance(CLUSTER_ID, "inst", text)
     assert _sent_schema(route) == {"yml": None, "json_schema": {"value": text}}
 
 
@@ -318,7 +367,7 @@ def test_xmd_written_as_json_with_an_integer_too_long_to_convert_keeps_the_route
     )
     route = _instance_created(api)
     with pytest.warns(DeprecationWarning):
-        client.admin.create_instance(CLUSTER_ID, "inst", text, SchemaType.JSON)
+        client.admin.create_instance(CLUSTER_ID, "inst", text)
     assert _sent_schema(route) == {"yml": None, "json_schema": {"value": text}}
 
 
@@ -333,7 +382,7 @@ def test_a_lone_surrogate_beside_an_integer_too_long_to_convert_is_still_refused
         + '}}}}, "relations": {}}'
     )
     target = CLUSTER_ID if call == "create_instance" else INSTANCE_ID
-    args = (target, "inst", text, SchemaType.JSON) if call == "create_instance" else (target, text, SchemaType.JSON)
+    args = (target, "inst", text) if call == "create_instance" else (target, text)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         with pytest.raises(ValueError, match="unpaired UTF-16 surrogate"):
@@ -403,7 +452,7 @@ def test_xmd_written_as_json_holding_a_lone_surrogate_is_refused_before_any_requ
     """A lone surrogate, in a value or a name, escaped or as a character, is refused, since xmemory cannot take one: no
     route is mocked, so any request would fail otherwise."""
     target = CLUSTER_ID if call == "create_instance" else INSTANCE_ID
-    args = (target, "inst", text, SchemaType.JSON) if call == "create_instance" else (target, text, SchemaType.JSON)
+    args = (target, "inst", text) if call == "create_instance" else (target, text)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         with pytest.raises(ValueError, match="unpaired UTF-16 surrogate"):
@@ -419,7 +468,7 @@ def test_a_lone_surrogate_beside_a_number_past_a_floats_range_is_still_refused(a
         '"fields": {"reading": {"type": "float", "x-limit": 1e400}}}}, "relations": {}}'
     )
     target = CLUSTER_ID if call == "create_instance" else INSTANCE_ID
-    args = (target, "inst", text, SchemaType.JSON) if call == "create_instance" else (target, text, SchemaType.JSON)
+    args = (target, "inst", text) if call == "create_instance" else (target, text)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         with pytest.raises(ValueError, match="unpaired UTF-16 surrogate"):
@@ -448,7 +497,7 @@ def test_a_lone_surrogate_in_text_that_keeps_the_json_schema_route_is_sent_as_be
 @pytest.mark.parametrize("text", _UNPAIRED, ids=_UNPAIRED_IDS)
 async def test_the_async_create_refuses_xmd_written_as_json_holding_a_lone_surrogate(api, async_client, text):
     with pytest.raises(ValueError, match="unpaired UTF-16 surrogate"):
-        await async_client.admin.create_instance(CLUSTER_ID, "inst", text, SchemaType.JSON)
+        await async_client.admin.create_instance(CLUSTER_ID, "inst", text)
 
 
 def test_xmd_written_as_json_with_a_surrogate_pair_is_sent_as_xmd(api, client):
@@ -457,7 +506,7 @@ def test_xmd_written_as_json_with_a_surrogate_pair_is_sent_as_xmd(api, client):
         '{"objects": {"Gadget": {"fields": {"label": {"type": "str", "default": "\\ud83d\\ude00"}}}}, "relations": {}}'
     )
     route = _instance_created(api)
-    client.admin.create_instance(CLUSTER_ID, "inst", text, SchemaType.JSON)
+    client.admin.create_instance(CLUSTER_ID, "inst", text)
     assert _sent_schema(route) == {"yml": {"value": json.loads(text)}, "json_schema": None}
 
 
@@ -483,15 +532,15 @@ def test_the_schema_update_and_its_dry_run_send_xmd_as_json_as_xmd(api, client):
     dry_run = api.post(f"/instances/{INSTANCE_ID}/migrations/dry_run").mock(
         return_value=httpx.Response(200, json=_ok([{"instance_id": INSTANCE_ID, "current_version": 1}]))
     )
-    client.admin.update_instance_schema(INSTANCE_ID, XMD_AS_JSON, SchemaType.JSON)
-    client.admin.dry_run_migration(INSTANCE_ID, XMD_AS_JSON, SchemaType.JSON)
+    client.admin.update_instance_schema(INSTANCE_ID, XMD_AS_JSON)
+    client.admin.dry_run_migration(INSTANCE_ID, XMD_AS_JSON)
     assert _sent_schema(updated) == {"yml": {"value": json.loads(XMD_AS_JSON)}, "json_schema": None}
     assert _sent_schema(dry_run) == {"yml": {"value": json.loads(XMD_AS_JSON)}, "json_schema": None}
 
 
 async def test_the_async_create_sends_xmd_as_json_as_xmd(api, async_client):
     route = _instance_created(api)
-    await async_client.admin.create_instance(CLUSTER_ID, "inst", XMD_AS_JSON, SchemaType.JSON)
+    await async_client.admin.create_instance(CLUSTER_ID, "inst", XMD_AS_JSON)
     assert _sent_schema(route) == {"yml": {"value": json.loads(XMD_AS_JSON)}, "json_schema": None}
 
 
@@ -750,6 +799,18 @@ def test_a_failed_status_the_server_stored_no_code_for_has_no_error_and_keeps_it
     api.post(f"/instances/{INSTANCE_ID}/write_status").mock(return_value=httpx.Response(200, json=_ok([item])))
     status = client.instance(INSTANCE_ID).write_status("w-1")
     assert status.error is None and status.error_detail == "An invented failure."
+
+
+def test_a_failed_status_whose_details_rejection_is_no_mapping_has_none_and_keeps_its_details(api, client):
+    """``details.rejection`` that is a list is no rejection: ``rejection`` is ``None``, and the details and
+    ``error_detail`` stay as sent."""
+    details = {"rejection": ["invalid"], "hint": "x"}
+    error = {"code": "VALIDATION_ERROR", "message": "An invented refusal.", "details": details}
+    item = {"write_id": "w-1", "write_status": "failed", "error_detail": "An invented refusal.", "error": error}
+    api.post(f"/instances/{INSTANCE_ID}/write_status").mock(return_value=httpx.Response(200, json=_ok([item])))
+    status = client.instance(INSTANCE_ID).write_status("w-1")
+    assert status.error is not None and status.error.rejection is None
+    assert status.error.details == details and status.error_detail == "An invented refusal."
 
 
 def test_a_completed_status_has_no_error(api, client):
