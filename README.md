@@ -664,7 +664,7 @@ YAML, or JSON with the same keys. The schema type is optional on
 `create_instance`, `update_instance_schema` and `dry_run_migration`:
 
 - Text passed as `SchemaType.YML` is sent as it is, for the server to read as
-  YAML, which refuses JSON indented with tabs.
+  YAML.
 - Text passed as `SchemaType.JSON` is sent as JSON Schema, as before, whatever it
   holds. JSON Schema is deprecated: the call now emits a `DeprecationWarning`,
   and you should send an XMD schema instead.
