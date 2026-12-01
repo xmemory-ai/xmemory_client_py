@@ -749,6 +749,34 @@ Field types: `str`, `int`, `float` and `bool`; `string`, `integer` and `boolean`
 are accepted as aliases. There is no date type: store dates and times in a `str`
 field, and say in its description how they are written.
 
+### Keys
+
+Every object needs a `primary_key`: the fields that tell one of its records from
+another, such as a name or a code the text states. Every key field is required,
+so mark it `required: true`.
+
+- A key field the schema leaves optional is stored as required.
+  `create_instance`, `update_instance_schema` and `dry_run_migration` then raise
+  an `XmemorySchemaNotice` (a `UserWarning`) whose `.code` is
+  `KEY_FIELDS_MADE_REQUIRED`, and the result's `schema_notices` carries the same
+  notes. Nothing needs fixing; marking the field required stops the notice.
+- A schema that adds an object with no `primary_key`, or a change that would
+  remove an object's key, is refused with a `SchemaRejectedError` (an
+  `XmemoryAPIError`) whose `.schema_code` is
+  `SCHEMA_ERROR_OBJECT_PRIMARY_KEY_EMPTY`. The message names the object: give it
+  a key and send the schema again.
+
+```python
+from xmemory import SCHEMA_ERROR_OBJECT_PRIMARY_KEY_EMPTY, SchemaRejectedError
+
+try:
+    client.admin.update_instance_schema(instance_id, schema_yaml, SchemaType.YML)
+except SchemaRejectedError as e:
+    if e.schema_code == SCHEMA_ERROR_OBJECT_PRIMARY_KEY_EMPTY:
+        print(e)  # names the object to give a primary_key, then send the schema again
+    raise
+```
+
 Fields and objects may also carry labels that xmemory sets: `field_kind` on a
 field (`free_text`, `state` or `value`) and `interval` on an object (`true` or
 `false`). They are hints about the data that help xmemory handle writes, not

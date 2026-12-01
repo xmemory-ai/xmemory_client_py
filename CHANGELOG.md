@@ -2,6 +2,24 @@
 
 All notable changes to `xmemory-ai` are documented here.
 
+## 1.2.0
+
+Every key field required: the notes a schema change gets, and the schema refused
+for an object with no key.
+
+### Added
+
+- `SchemaRejectedError`, a subclass of `XmemoryAPIError`, raised by
+  `create_instance`, `update_instance_schema` and `dry_run_migration` when the
+  server refuses the schema and names the problem; `.schema_code` holds the
+  server's code, as `SCHEMA_ERROR_OBJECT_PRIMARY_KEY_EMPTY` for an object with no
+  primary key.
+- `schema_notices` on the results of `update_instance_schema` and
+  `dry_run_migration`: the notes the server attached to the schema, as sent.
+  Each note of those calls and of `create_instance` is also raised as an
+  `XmemorySchemaNotice` (a `UserWarning`), as `KEY_FIELDS_MADE_REQUIRED` when a
+  key field the schema left optional is stored as required.
+
 ## 1.1.0
 
 An optional schema type that sends XMD written as JSON as XMD, and typed write

@@ -172,6 +172,9 @@ class InstanceInfo(BaseModel):
     prior_version: int | None = None
     new_version: int | None = None
     migration_warnings: list[str] | None = None
+    # The notes the server attached to the schema it was sent (``update_instance_schema``), as it sent them, as
+    # `KEY_FIELDS_MADE_REQUIRED`; empty when it sent none. Each is also raised as an `XmemorySchemaNotice`.
+    schema_notices: list[Any] = Field(default_factory=list)
 
 
 class InstanceSchemaInfo(BaseModel):

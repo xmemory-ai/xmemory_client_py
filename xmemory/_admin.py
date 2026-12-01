@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 
+import warnings
 from collections.abc import Sequence
 from typing import Any
 
+from xmemory._exceptions import XmemorySchemaNotice
 from xmemory._instance import AsyncInstanceAPI, InstanceAPI
 from xmemory._models import (
     UNSET,
@@ -57,6 +59,21 @@ def _as_str_list(
     return list(value)
 
 
+def _raise_schema_notices(notices: list[Any]) -> None:
+    """Each note the server attached to a schema change, raised as an `XmemorySchemaNotice` from the caller's line."""
+    for notice in notices:
+        note = notice if isinstance(notice, dict) else {"message": str(notice)}
+        code, field = note.get("code"), note.get("field")
+        warnings.warn(
+            XmemorySchemaNotice(
+                str(note.get("message", "")),
+                code=code if isinstance(code, str) else None,
+                field=field if isinstance(field, str) else None,
+            ),
+            stacklevel=3,
+        )
+
+
 class AdminAPI:
     """Cluster and instance lifecycle management (sync)."""
 
@@ -103,7 +120,9 @@ class AdminAPI:
                 schema_description=schema_description,
             ),
             timeout=timeout,
+            schema=True,
         )
+        _raise_schema_notices(info.schema_notices)
         return InstanceAPI(str(info.id), self._t)
 
     def list_instances(
@@ -248,7 +267,7 @@ class AdminAPI:
         carries ``migration_id`` / ``prior_version`` / ``new_version`` /
         ``migration_warnings`` when a migration ran.
         """
-        return self._t.request_one(
+        result = self._t.request_one(
             "PUT", f"/instances/{instance_id}/schema", InstanceInfo,
             body=_UpdateSchemaRequest(
                 instance_schema=build_instance_schema(schema_text, schema_type),
@@ -256,7 +275,10 @@ class AdminAPI:
                 confirm_destructive=confirm_destructive,
             ),
             timeout=timeout,
+            schema=True,
         )
+        _raise_schema_notices(result.schema_notices)
+        return result
 
     def dry_run_migration(
         self,
@@ -274,7 +296,7 @@ class AdminAPI:
         gate + preconditions) and returns the planned DDL statements and a
         per-op-type summary, but executes no DDL.
         """
-        return self._t.request_one(
+        result = self._t.request_one(
             "POST", f"/instances/{instance_id}/migrations/dry_run", DryRunResult,
             body=_DryRunMigrationRequest(
                 instance_schema=build_instance_schema(schema_text, schema_type),
@@ -282,7 +304,10 @@ class AdminAPI:
                 confirm_destructive=confirm_destructive,
             ),
             timeout=timeout,
+            schema=True,
         )
+        _raise_schema_notices(result.schema_notices)
+        return result
 
     def list_migrations(
         self,
@@ -483,7 +508,9 @@ class AsyncAdminAPI:
                 schema_description=schema_description,
             ),
             timeout=timeout,
+            schema=True,
         )
+        _raise_schema_notices(info.schema_notices)
         return AsyncInstanceAPI(str(info.id), self._t)
 
     async def list_instances(
@@ -616,7 +643,7 @@ class AsyncAdminAPI:
         carries ``migration_id`` / ``prior_version`` / ``new_version`` /
         ``migration_warnings`` when a migration ran.
         """
-        return await self._t.request_one(
+        result = await self._t.request_one(
             "PUT", f"/instances/{instance_id}/schema", InstanceInfo,
             body=_UpdateSchemaRequest(
                 instance_schema=build_instance_schema(schema_text, schema_type),
@@ -624,7 +651,10 @@ class AsyncAdminAPI:
                 confirm_destructive=confirm_destructive,
             ),
             timeout=timeout,
+            schema=True,
         )
+        _raise_schema_notices(result.schema_notices)
+        return result
 
     async def dry_run_migration(
         self,
@@ -642,7 +672,7 @@ class AsyncAdminAPI:
         gate + preconditions) and returns the planned DDL statements and a
         per-op-type summary, but executes no DDL.
         """
-        return await self._t.request_one(
+        result = await self._t.request_one(
             "POST", f"/instances/{instance_id}/migrations/dry_run", DryRunResult,
             body=_DryRunMigrationRequest(
                 instance_schema=build_instance_schema(schema_text, schema_type),
@@ -650,7 +680,10 @@ class AsyncAdminAPI:
                 confirm_destructive=confirm_destructive,
             ),
             timeout=timeout,
+            schema=True,
         )
+        _raise_schema_notices(result.schema_notices)
+        return result
 
     async def list_migrations(
         self,
