@@ -1,7 +1,11 @@
 from xmemory._exceptions import (
+    KEY_FIELDS_MADE_REQUIRED,
+    SCHEMA_ERROR_OBJECT_PRIMARY_KEY_EMPTY,
+    SchemaRejectedError,
     WriteRejectedError,
     XmemoryAPIError,
     XmemoryHealthCheckError,
+    XmemorySchemaNotice,
 )
 
 # Re-exported deliberately, but kept out of ``__all__`` so ``import *`` cannot overwrite a
@@ -130,9 +134,13 @@ __all__ = [
     "BindingTier",
     "UNSET",
     "UnsetType",
+    "KEY_FIELDS_MADE_REQUIRED",
+    "SCHEMA_ERROR_OBJECT_PRIMARY_KEY_EMPTY",
+    "SchemaRejectedError",
     "WriteRejectedError",
     "XmemoryAPIError",
     "XmemoryHealthCheckError",
+    "XmemorySchemaNotice",
     "ClusterInfo",
     "InstanceInfo",
     "InstanceSchemaInfo",

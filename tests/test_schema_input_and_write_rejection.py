@@ -26,6 +26,7 @@ from xmemory import (
     WriteRejectedError,
     XmemoryAPIError,
     XmemoryClient,
+    XmemorySchemaNotice,
 )
 
 CLUSTER_ID = str(uuid.uuid4())
@@ -788,9 +789,12 @@ def test_an_items_own_empty_warnings_win_over_the_envelopes(api, client):
 
 
 def test_a_call_that_is_no_write_leaves_the_responses_warnings_out_of_its_result(api, client):
+    """A dry run's own ``warnings`` stay its migration's: the server's notes on the schema go to ``schema_notices``."""
     body = {**_ok([{"instance_id": INSTANCE_ID, "current_version": 1}]), "warnings": NOTES}
     api.post(f"/instances/{INSTANCE_ID}/migrations/dry_run").mock(return_value=httpx.Response(200, json=body))
-    assert client.admin.dry_run_migration(INSTANCE_ID, "objects: {}", SchemaType.YML).warnings == []
+    with pytest.warns(XmemorySchemaNotice):
+        planned = client.admin.dry_run_migration(INSTANCE_ID, "objects: {}", SchemaType.YML)
+    assert (planned.warnings, planned.schema_notices) == ([], NOTES)
 
 
 @pytest.mark.parametrize("sent", [NOTES, None], ids=["sent", "absent"])
