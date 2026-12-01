@@ -43,9 +43,6 @@ refusals.
   `SchemaType.YML` sends it. Text passed as `SchemaType.JSON` or
   `SchemaType.YML` is sent as before.
 
-### Changed
-
-
 ### Deprecated
 
 - JSON Schema input: text passed as `SchemaType.JSON`, and JSON with no type
