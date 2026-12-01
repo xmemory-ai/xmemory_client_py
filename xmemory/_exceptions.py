@@ -62,3 +62,47 @@ class WriteRejectedError(XmemoryAPIError):
 class XmemoryHealthCheckError(XmemoryAPIError):
     def __init__(self, message: str, *, status: int | None = None):
         super().__init__(message, status=status)
+
+#: The ``schema_code`` of a schema refused because an object in it has no primary key, or because the change would
+#: empty one an object has: every object needs a ``primary_key``.
+SCHEMA_ERROR_OBJECT_PRIMARY_KEY_EMPTY = "xmd_object_primary_key_empty"
+
+
+class SchemaRejectedError(XmemoryAPIError):
+    """Raised when the server refuses a schema it was sent, in a create, a schema update or a dry run, and names the
+    problem.
+
+    It is an `XmemoryAPIError`, so code that catches that keeps catching this. ``schema_code`` is the server's code
+    for the problem, as `SCHEMA_ERROR_OBJECT_PRIMARY_KEY_EMPTY` is for an object with no primary key; the message
+    says which part of the schema to fix, and ``details`` carries the server's structured details as sent.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        status: int | None = None,
+        code: str | None = None,
+        details: dict[str, Any] | None = None,
+        retry_after: int | None = None,
+        schema_code: str,
+    ):
+        super().__init__(message, status=status, code=code, details=details, retry_after=retry_after)
+        self.schema_code = schema_code
+
+
+#: The code of the note the server attaches to a schema change when it stored a key field the schema left optional as
+#: required: every key field is required.
+KEY_FIELDS_MADE_REQUIRED = "KEY_FIELDS_MADE_REQUIRED"
+
+
+class XmemorySchemaNotice(UserWarning):
+    """A note the server attached to a schema change (`create_instance`, `update_instance_schema`,
+    `dry_run_migration`), raised as a Python warning so it is seen even where the call returns no result to carry it.
+    ``code`` is the note's code, as `KEY_FIELDS_MADE_REQUIRED`; ``field`` the part of the schema it is about, when the
+    server names one."""
+
+    def __init__(self, message: str, *, code: str | None = None, field: str | None = None):
+        super().__init__(message)
+        self.code = code
+        self.field = field

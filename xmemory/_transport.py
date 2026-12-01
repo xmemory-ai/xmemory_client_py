@@ -6,7 +6,7 @@ from typing import Any, TypeVar
 import httpx
 from pydantic import BaseModel
 
-from xmemory._exceptions import WriteRejectedError, XmemoryAPIError
+from xmemory._exceptions import SchemaRejectedError, WriteRejectedError, XmemoryAPIError
 from xmemory._models import _RawApiResponse
 from xmemory._version import CLIENT_HEADER, client_identity
 
@@ -52,13 +52,16 @@ def _api_error(
     message: str,
     *,
     write: bool,
+    schema: bool = False,
     status: int | None,
     code: str | None,
     details: dict[str, Any] | None,
     retry_after: int | None,
 ) -> XmemoryAPIError:
     """The error to raise for a failed call: a `WriteRejectedError` for a ``write`` the server answered with
-    ``VALIDATION_ERROR``, carrying ``details["rejection"]`` when that is an object; an `XmemoryAPIError` otherwise."""
+    ``VALIDATION_ERROR``, carrying ``details["rejection"]`` when that is an object; a `SchemaRejectedError` for a
+    ``schema`` call whose error names its schema problem in ``details["error_code"]``; an `XmemoryAPIError`
+    otherwise."""
     if code == "VALIDATION_ERROR" and write:
         rejection = details.get("rejection") if details is not None else None
         return WriteRejectedError(
@@ -69,17 +72,23 @@ def _api_error(
             retry_after=retry_after,
             rejection=rejection if isinstance(rejection, dict) else None,
         )
+    schema_code = details.get("error_code") if details is not None else None
+    if schema and isinstance(schema_code, str):
+        return SchemaRejectedError(
+            message, status=status, code=code, details=details, retry_after=retry_after, schema_code=schema_code
+        )
     return XmemoryAPIError(message, status=status, code=code, details=details, retry_after=retry_after)
 
 
-def _with_envelope_warnings(api_resp: _RawApiResponse, item: Any) -> Any:
-    """``item`` with the response's ``warnings`` when the response carries some and the item none of its own."""
-    if api_resp.warnings and isinstance(item, dict) and "warnings" not in item:
-        return {**item, "warnings": api_resp.warnings}
+def _with_envelope_warnings(api_resp: _RawApiResponse, item: Any, key: str = "warnings") -> Any:
+    """``item`` with the response's ``warnings`` under ``key`` when the response carries some and the item none of its
+    own there: a write's under ``warnings``, a schema change's under ``schema_notices``."""
+    if api_resp.warnings and isinstance(item, dict) and key not in item:
+        return {**item, key: api_resp.warnings}
     return item
 
 
-def _raise_if_schema_error(payload: Any, resp: httpx.Response, path: str) -> None:
+def _raise_if_schema_error(payload: Any, resp: httpx.Response, path: str, *, schema: bool = False) -> None:
     """Raise the schema-evolution error a 2xx body carries, if it carries one.
 
     The schema-evolution endpoints answer an error as a bare
@@ -93,8 +102,10 @@ def _raise_if_schema_error(payload: Any, resp: httpx.Response, path: str) -> Non
     ):
         return
     code, message, details = _structured_error(payload)
-    raise XmemoryAPIError(
+    raise _api_error(
         path + " failed: " + (message or str(code)),
+        write=False,
+        schema=schema,
         status=resp.status_code,
         code=code,
         details=details,
@@ -117,7 +128,7 @@ def _retry_after_seconds(resp: httpx.Response) -> int | None:
         return None
 
 
-def _error_from_response(resp: httpx.Response, path: str, *, write: bool) -> XmemoryAPIError:
+def _error_from_response(resp: httpx.Response, path: str, *, write: bool, schema: bool = False) -> XmemoryAPIError:
     """Build a structured :class:`XmemoryAPIError` from an error response."""
     code: str | None = None
     message: str | None = None
@@ -137,6 +148,7 @@ def _error_from_response(resp: httpx.Response, path: str, *, write: bool) -> Xme
     return _api_error(
         msg,
         write=write,
+        schema=schema,
         status=resp.status_code,
         code=code,
         details=details,
@@ -175,15 +187,16 @@ class SyncTransport:
             headers["Authorization"] = "Bearer " + self._api_key
         return headers
 
-    def _parse(self, resp: httpx.Response, path: str, *, write: bool = False) -> _RawApiResponse:
+    def _parse(self, resp: httpx.Response, path: str, *, write: bool = False, schema: bool = False) -> _RawApiResponse:
         payload = resp.json() if resp.text else {}
-        _raise_if_schema_error(payload, resp, path)
+        _raise_if_schema_error(payload, resp, path, schema=schema)
         parsed = _RawApiResponse.model_validate(payload)
         if parsed.errors:
             err = parsed.errors[0]
             raise _api_error(
                 path + " failed: " + err.message,
                 write=write,
+                schema=schema,
                 status=resp.status_code,
                 code=err.code,
                 details=err.details,
@@ -200,6 +213,7 @@ class SyncTransport:
         params: dict[str, Any] | None = None,
         timeout: float | None = None,
         write: bool = False,
+        schema: bool = False,
     ) -> _RawApiResponse:
         t = timeout if timeout is not None else self.timeout
         try:
@@ -213,11 +227,11 @@ class SyncTransport:
                 timeout=t,
             )
             resp.raise_for_status()
-            return self._parse(resp, path, write=write)
+            return self._parse(resp, path, write=write, schema=schema)
         except XmemoryAPIError:
             raise
         except httpx.HTTPStatusError as e:
-            raise _error_from_response(e.response, path, write=write) from e
+            raise _error_from_response(e.response, path, write=write, schema=schema) from e
         except httpx.ConnectError as e:
             raise XmemoryAPIError("Connection error: " + str(e)) from e
         except Exception as e:
@@ -233,11 +247,14 @@ class SyncTransport:
         params: dict[str, Any] | None = None,
         timeout: float | None = None,
         write: bool = False,
+        schema: bool = False,
     ) -> _T:
-        api_resp = self.request(method, path, body=body, params=params, timeout=timeout, write=write)
+        api_resp = self.request(method, path, body=body, params=params, timeout=timeout, write=write, schema=schema)
         if not api_resp.items:
             raise XmemoryAPIError(path + " returned no items")
-        item = _with_envelope_warnings(api_resp, api_resp.items[0]) if write else api_resp.items[0]
+        item = api_resp.items[0]
+        if write or schema:
+            item = _with_envelope_warnings(api_resp, item, "warnings" if write else "schema_notices")
         return response_type.model_validate(item)
 
     def request_list(
@@ -284,15 +301,16 @@ class AsyncTransport:
             headers["Authorization"] = "Bearer " + self._api_key
         return headers
 
-    def _parse(self, resp: httpx.Response, path: str, *, write: bool = False) -> _RawApiResponse:
+    def _parse(self, resp: httpx.Response, path: str, *, write: bool = False, schema: bool = False) -> _RawApiResponse:
         payload = resp.json() if resp.text else {}
-        _raise_if_schema_error(payload, resp, path)
+        _raise_if_schema_error(payload, resp, path, schema=schema)
         parsed = _RawApiResponse.model_validate(payload)
         if parsed.errors:
             err = parsed.errors[0]
             raise _api_error(
                 path + " failed: " + err.message,
                 write=write,
+                schema=schema,
                 status=resp.status_code,
                 code=err.code,
                 details=err.details,
@@ -309,6 +327,7 @@ class AsyncTransport:
         params: dict[str, Any] | None = None,
         timeout: float | None = None,
         write: bool = False,
+        schema: bool = False,
     ) -> _RawApiResponse:
         t = timeout if timeout is not None else self.timeout
         try:
@@ -322,11 +341,11 @@ class AsyncTransport:
                 timeout=t,
             )
             resp.raise_for_status()
-            return self._parse(resp, path, write=write)
+            return self._parse(resp, path, write=write, schema=schema)
         except XmemoryAPIError:
             raise
         except httpx.HTTPStatusError as e:
-            raise _error_from_response(e.response, path, write=write) from e
+            raise _error_from_response(e.response, path, write=write, schema=schema) from e
         except httpx.ConnectError as e:
             raise XmemoryAPIError("Connection error: " + str(e)) from e
         except Exception as e:
@@ -342,11 +361,16 @@ class AsyncTransport:
         params: dict[str, Any] | None = None,
         timeout: float | None = None,
         write: bool = False,
+        schema: bool = False,
     ) -> _T:
-        api_resp = await self.request(method, path, body=body, params=params, timeout=timeout, write=write)
+        api_resp = await self.request(
+            method, path, body=body, params=params, timeout=timeout, write=write, schema=schema
+        )
         if not api_resp.items:
             raise XmemoryAPIError(path + " returned no items")
-        item = _with_envelope_warnings(api_resp, api_resp.items[0]) if write else api_resp.items[0]
+        item = api_resp.items[0]
+        if write or schema:
+            item = _with_envelope_warnings(api_resp, item, "warnings" if write else "schema_notices")
         return response_type.model_validate(item)
 
     async def request_list(

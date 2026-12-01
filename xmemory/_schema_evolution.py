@@ -276,6 +276,9 @@ class DryRunResult(BaseModel):
     warnings: list[str] = []
     plan_summary: PlanSummary = PlanSummary()
     requires_metadata_sync: bool = False
+    # The notes the server attached to the schema it was sent, as it sent them, as `KEY_FIELDS_MADE_REQUIRED`; empty
+    # when it sent none. Each is also raised as an `XmemorySchemaNotice`.
+    schema_notices: list[Any] = Field(default_factory=list)
 
 
 class MigrationRecord(BaseModel):
