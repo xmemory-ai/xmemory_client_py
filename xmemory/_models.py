@@ -20,6 +20,9 @@ class SchemaType(Enum):
 
 
 class ExtractionLogic(str, Enum):
+    """Kept so code that imports it keeps working. The write and extract methods accept
+    ``extraction_logic`` and ignore it, and never send it."""
+
     FAST = "fast"
     DEEP = "deep"
 
@@ -969,7 +972,6 @@ WriteMutation = ObjectMutation | RelationMutation
 
 class _WriteRequest(BaseModel):
     text: str = ""
-    extraction_logic: ExtractionLogic = ExtractionLogic.FAST
     use_diff_engine: bool | None = None
     structured_mutations: list[dict[str, Any]] | None = None
     scope: WriteScope | None = None
@@ -988,7 +990,6 @@ class _WriteRequest(BaseModel):
 
 class _ExtractRequest(BaseModel):
     text: str
-    extraction_logic: ExtractionLogic = ExtractionLogic.FAST
 
 
 class _WriteStatusRequest(BaseModel):

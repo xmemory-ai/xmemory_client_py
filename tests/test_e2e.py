@@ -16,7 +16,6 @@ import time
 import pytest
 
 from xmemory import (
-    ExtractionLogic,
     SchemaType,
     ScopeObject,
     WriteScope,
@@ -292,22 +291,3 @@ def test_drop_mode_scoped_write_creates_the_record_it_names(instance):
     )
 
     assert "Carol Diaz" in str(created.changes["created"])
-
-
-def test_scoped_write_with_deep_extraction_is_refused_by_the_server(instance):
-    """The client forwards the combination rather than pre-judging a server-side rule."""
-    inst, _ = instance
-
-    inst.write(structured_mutations=[
-        {"object_mutation": {"object_type": "person", "create": {
-            "key": {"name": "Alice Johnson"}, "values": {"role": "resident"},
-        }}},
-    ])
-
-    with pytest.raises(XmemoryAPIError):
-        inst.write(
-            "She now works in Boston.",
-            extraction_logic=ExtractionLogic.DEEP,
-            scope=WriteScope(objects=[ScopeObject(type="person", key={"name": "Alice Johnson"})]),
-        )
-

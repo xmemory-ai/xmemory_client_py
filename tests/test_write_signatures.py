@@ -1,7 +1,8 @@
 """The write methods' signatures leave out an undocumented argument, kept for the server's own use, and still take it.
 
 Every call shape the write methods took with their documented arguments still type-checks (pyright reads this file)
-and sends the body it sent before; a write given the undocumented argument still sends it.
+and sends the body a call without the ignored ``extraction_logic`` sends; a write given the undocumented argument still
+sends it.
 Each write method is still taken where a callback typed to take both documented forms is asked for."""
 
 import inspect
@@ -30,10 +31,9 @@ BASE_URL = "https://api.xmemory.ai"
 INSTANCE_ID = str(uuid.uuid4())
 TEXT = "Bob is an engineer."
 MUTATION: dict[str, Any] = {"object_mutation": {"object_type": "person", "create": {"values": {"name": "Bob"}}}}
-# The body a text write sent before, and a structured one; the undocumented argument's field stays null unless it is
-# given.
-TEXT_BODY = {"text": TEXT, "extraction_logic": "fast", "use_diff_engine": None}
-STRUCTURED_BODY = {"text": "", "extraction_logic": "fast", "use_diff_engine": None, "structured_mutations": [MUTATION]}
+# The body a text write sends, and a structured one; the undocumented argument's field stays null unless it is given.
+TEXT_BODY = {"text": TEXT, "use_diff_engine": None}
+STRUCTURED_BODY = {"text": "", "use_diff_engine": None, "structured_mutations": [MUTATION]}
 
 
 @pytest.fixture(autouse=True)
@@ -107,7 +107,7 @@ def test_every_sync_write_call_that_type_checked_before_still_does_and_sends_wha
             write(text=TEXT, structured_mutations=None, extraction_logic=ExtractionLogic.FAST, timeout=5.0)
             assert _sent(routes, path) == TEXT_BODY
             write(TEXT, extraction_logic=ExtractionLogic.DEEP, scope=scope)
-            assert _sent(routes, path)["extraction_logic"] == "deep" and "scope" in _sent(routes, path)
+            assert "extraction_logic" not in _sent(routes, path) and "scope" in _sent(routes, path)
             write(structured_mutations=mutations)
             assert _sent(routes, path) == STRUCTURED_BODY
             write("", structured_mutations=mutations, extraction_logic=ExtractionLogic.FAST, timeout=5.0)
@@ -125,7 +125,7 @@ async def test_every_async_write_call_that_type_checked_before_still_does_and_se
             await write(text=TEXT, structured_mutations=None, extraction_logic=ExtractionLogic.FAST, timeout=5.0)
             assert _sent(routes, path) == TEXT_BODY
             await write(TEXT, extraction_logic=ExtractionLogic.DEEP, scope=scope)
-            assert _sent(routes, path)["extraction_logic"] == "deep" and "scope" in _sent(routes, path)
+            assert "extraction_logic" not in _sent(routes, path) and "scope" in _sent(routes, path)
             await write(structured_mutations=mutations)
             assert _sent(routes, path) == STRUCTURED_BODY
             await write("", structured_mutations=mutations, extraction_logic=ExtractionLogic.FAST, timeout=5.0)

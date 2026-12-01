@@ -622,14 +622,6 @@ Only records the write wrote are listed, and a field with a declared format is
 not. The key is omitted when there is none and by a server that predates the
 report. Treat `reason` as a plain string: a newer server may add one.
 
-#### Extraction logic
-
-```python
-from xmemory import ExtractionLogic
-
-result = inst.write("...", extraction_logic=ExtractionLogic.FAST)
-```
-
 ## Schema format
 
 Schemas use the XMD (Xmemory Data Model) format with `objects` and `relations`:

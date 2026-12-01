@@ -719,7 +719,7 @@ def test_instance_write(httpx_mock, client):
     assert not hasattr(resp, "cleaned_objects")
     assert route.called
     assert b'"text":"Bob is an engineer."' in route.calls.last.request.content
-    assert b'"extraction_logic":"fast"' in route.calls.last.request.content
+    assert b'"extraction_logic"' not in route.calls.last.request.content
 
 
 def test_instance_write_async(httpx_mock, client):
@@ -1751,11 +1751,10 @@ def test_scope_serializes_to_canonical_wire_shape() -> None:
 def test_write_scope_serializes_to_canonical_wire_shape() -> None:
     """WriteScope emits the same identity shape, plus ``mode`` once it leaves its default."""
     from xmemory import ScopeObject, WriteScope
-    from xmemory._models import ExtractionLogic, _WriteRequest
+    from xmemory._models import _WriteRequest
 
     body = _WriteRequest(
         text="t",
-        extraction_logic=ExtractionLogic.FAST,
         scope=WriteScope(
             objects=[ScopeObject(type="Person", key={"name": "Alice"})],
             mode="drop",

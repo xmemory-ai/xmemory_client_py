@@ -1,19 +1,15 @@
 from __future__ import annotations
 
 import os
-import sys
 
 import httpx
 
 from xmemory._admin import AdminAPI, AsyncAdminAPI
+from xmemory._deprecation import print_deprecation
 from xmemory._exceptions import XmemoryHealthCheckError
 from xmemory._instance import AsyncInstanceAPI, InstanceAPI
 from xmemory._keepalive import keepalive_socket_options
 from xmemory._transport import AsyncTransport, SyncTransport, attribution_headers
-
-
-_ORANGE = "\033[38;5;208m"
-_RESET = "\033[0m"
 
 
 def _warn_legacy_token(source: str) -> None:
@@ -22,13 +18,8 @@ def _warn_legacy_token(source: str) -> None:
     ``source`` describes what the caller used (e.g. ``"token=`` argument") so
     operators know which usage to migrate.
     """
-    print(
-        _ORANGE
-        + "DeprecationWarning: "
-        + source
-        + " is a legacy term and will be removed in a future release; use the api_key equivalent instead."
-        + _RESET,
-        file=sys.stderr,
+    print_deprecation(
+        source + " is a legacy term and will be removed in a future release; use the api_key equivalent instead."
     )
 
 
