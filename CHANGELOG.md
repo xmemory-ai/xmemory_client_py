@@ -2,6 +2,20 @@
 
 All notable changes to `xmemory-ai` are documented here.
 
+## 0.28.2
+
+Writes and extracts no longer send `extraction_logic`.
+
+### Changed
+
+- `write`, `write_async` and `extract`, on the instance API and its async twin,
+  no longer send `extraction_logic`: the server runs every write and extract the
+  same way, whatever the field says, and will later stop accepting it. The
+  methods still accept `extraction_logic` and ignore it, printing an
+  orange-colored deprecation notice to stderr when it is passed; leave it out.
+  `ExtractionLogic` stays importable.
+- The README no longer documents `extraction_logic`.
+
 ## 0.28.1
 
 The write methods show editors and type checkers the arguments they document.
