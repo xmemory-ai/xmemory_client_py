@@ -28,19 +28,20 @@ refusals.
   is sent as XMD, as the decoded mapping, so every value reaches the schema as
   JSON gave it: a JSON object whose every top-level key is one an XMD schema
   has (`xmd_version`, `title`, `description`, `objects`, `relations`), whose
-  `objects` is a nonempty mapping, and which has an `xmd_version` key (whatever
-  the values of `objects`), `objects` whose values are all mappings with at
-  least one of them carrying `fields`, or both `objects` and `relations` given
-  as mappings, every value of `objects` a mapping. Such a schema whose names or
-  strings hold an unpaired UTF-16 surrogate, as a character or escaped, raises
-  `ValueError` before any request, since xmemory cannot take one, whatever else
-  it holds. Other JSON with no type, nested more than 64 mappings and lists
-  deep (the top level counting as one) or too deeply to decode and JSON holding
-  a value it cannot carry back (a number past a float's range, or an integer
-  with more digits than the interpreter converts) among it, is sent as JSON
-  Schema with the deprecation warning; text that is no JSON, a bare `NaN`,
-  `Infinity` or `-Infinity` (which JSON forbids) making it so, is sent as
-  `SchemaType.YML` sends it. Text passed as `SchemaType.JSON` or
+  `objects` is a nonempty mapping, which nests no more than 64 mappings and
+  lists deep (the top level counting as one), and which has an `xmd_version`
+  key (whatever the values of `objects`), `objects` whose values are all
+  mappings with at least one of them carrying `fields`, or both `objects` and
+  `relations` given as mappings, every value of `objects` a mapping. Such a
+  schema whose names or strings hold an unpaired UTF-16 surrogate, as a
+  character or escaped, raises `ValueError` before any request, since xmemory
+  cannot take one. Other JSON with no type, nested more than 64 mappings and
+  lists deep (the top level counting as one) or too deeply to decode and JSON
+  holding a value it cannot carry back (a number past a float's range, or an
+  integer with more digits than the interpreter converts) among it, is sent as
+  JSON Schema with the deprecation warning; text that is no JSON, a bare
+  `NaN`, `Infinity` or `-Infinity` (which JSON forbids) making it so, is sent
+  as `SchemaType.YML` sends it. Text passed as `SchemaType.JSON` or
   `SchemaType.YML` is sent as before.
 
 ### Deprecated
