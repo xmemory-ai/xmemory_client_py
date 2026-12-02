@@ -696,18 +696,19 @@ YAML, or JSON with the same keys. The schema type is optional on
   every value reaches the schema as JSON gave it, when its top level is a JSON
   object whose every key is one an XMD schema has (`xmd_version`, `title`,
   `description`, `objects`, `relations`), its `objects` is a nonempty mapping,
-  and it has one of these: an `xmd_version` key, whatever the values of
+  it nests no more than 64 mappings and lists deep (the top level counting as
+  one), and it has one of these: an `xmd_version` key, whatever the values of
   `objects`; `objects` whose values are all mappings, at least one of them with
   `fields`; or both `objects` and `relations` given as mappings, every value of
   `objects` a mapping. Such a schema whose names or strings hold an unpaired
   UTF-16 surrogate, as a character or escaped, raises `ValueError` before any
-  request, since xmemory cannot take one, whatever else it holds. JSON nested
-  more than 64 mappings and lists deep (the top level counting as one) or too
-  deeply to decode, and JSON holding a value the request could not carry back
-  as JSON, such as a number past a float's range, is sent as JSON Schema with
-  the warning, as is any other JSON; text that is no JSON is sent as it is, as
-  `SchemaType.YML` sends it, and a bare `NaN`, `Infinity` or `-Infinity`, which
-  JSON forbids, makes text no JSON.
+  request, since xmemory cannot take one. JSON nested more than 64 mappings and
+  lists deep (the top level counting as one) or too deeply to decode, and JSON
+  holding a value the request could not carry back as JSON, such as a number
+  past a float's range, is sent as JSON Schema with the warning, as is any other
+  JSON; text that is no JSON is sent as it is, as `SchemaType.YML` sends it, and
+  a bare `NaN`, `Infinity` or `-Infinity`, which JSON forbids, makes text no
+  JSON.
 
 ```yaml
 objects:
