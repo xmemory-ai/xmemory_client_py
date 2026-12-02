@@ -236,8 +236,9 @@ result = inst.write(structured_mutations=[
 # would store, a new record's key included, fails the write: the SDK raises
 # XmemoryAPIError with code "VALIDATION_ERROR", whose message names the allowed
 # values.
-# None still clears the field, a value of another type fails as it always has,
-# and a key or match that only finds a stored record is not checked.
+# None still clears the field, a value that cannot be read as the field's type
+# fails as it always has, and a key or match that only finds a stored record is
+# not checked.
 
 # Continuing the example above, where Bob was created: a relation's own fields (see
 # "Fields on a relation") go in its values. An update names one link by every
