@@ -199,6 +199,26 @@ def test_a_notice_a_warnings_filter_raises_on_a_create_survives_pickling_with_th
     assert created.value.result.id == INSTANCE_ID
 
 
+def test_a_notice_a_warnings_filter_raises_on_an_update_or_dry_run_survives_pickling_with_the_result(api, client):
+    """An update's or a dry run's result is plain data, so under a strict filter in a worker process the notice reaches
+    the parent with the whole result: the change it made, or the migration it planned."""
+    api.put(f"/instances/{INSTANCE_ID}/schema").mock(return_value=httpx.Response(200, json=_ok(INSTANCE, [NOTE])))
+    api.post(f"/instances/{INSTANCE_ID}/migrations/dry_run").mock(
+        return_value=httpx.Response(200, json=_ok(DRY_RUN, [NOTE]))
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", XmemorySchemaNotice)
+        with pytest.raises(XmemorySchemaNotice) as updated:
+            client.admin.update_instance_schema(INSTANCE_ID, SCHEMA, SchemaType.YML)
+        with pytest.raises(XmemorySchemaNotice) as planned:
+            client.admin.dry_run_migration(INSTANCE_ID, SCHEMA, SchemaType.YML)
+    for raised in (updated, planned):
+        rebuilt = pickle.loads(ForkingPickler.dumps(raised.value))
+        assert type(rebuilt.result) is type(raised.value.result)
+        assert rebuilt.result == raised.value.result
+    assert planned.value.result.instance_id == INSTANCE_ID
+
+
 def test_a_schema_rejected_error_survives_pickling(api, client):
     """A refusal raised in a worker process reaches its parent whole."""
     api.post(f"/clusters/{CLUSTER_ID}/instances").mock(return_value=httpx.Response(422, json=_invalid_input(KEYLESS)))
