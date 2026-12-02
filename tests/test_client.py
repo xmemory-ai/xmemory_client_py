@@ -964,6 +964,15 @@ def test_write_status_surfaces_changes(httpx_mock, client):
     assert resp.changes["skipped_out_of_scope"] == skipped
 
 
+def test_extract_is_not_part_of_the_api():
+    """Neither instance API has the removed extract-only call, and ``xmemory`` no longer exports its result type."""
+    import xmemory
+
+    assert not hasattr(InstanceAPI, "extract")
+    assert not hasattr(xmemory.AsyncInstanceAPI, "extract")
+    assert not hasattr(xmemory, "ExtractResult")
+
+
 # ---------------------------------------------------------------------------
 # Console links
 #
