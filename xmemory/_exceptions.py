@@ -85,8 +85,9 @@ class SchemaRejectedError(XmemoryAPIError):
         code: str | None = None,
         details: dict[str, Any] | None = None,
         retry_after: int | None = None,
-        schema_code: str,
+        schema_code: str = "",
     ):
+        # The default lets a pickled error rebuild from its message alone; its state then restores ``schema_code``.
         super().__init__(message, status=status, code=code, details=details, retry_after=retry_after)
         self.schema_code = schema_code
 
@@ -100,9 +101,11 @@ class XmemorySchemaNotice(UserWarning):
     """A note the server attached to a schema change (`create_instance`, `update_instance_schema`,
     `dry_run_migration`), raised as a Python warning so it is seen even where the call returns no result to carry it.
     ``code`` is the note's code, as `KEY_FIELDS_MADE_REQUIRED`; ``field`` the part of the schema it is about, when the
-    server names one."""
+    server names one; ``result`` what the call returned. The change is made when the notice is raised, so a caller whose
+    warnings filter turns it into an error still has the instance handle or the result there."""
 
-    def __init__(self, message: str, *, code: str | None = None, field: str | None = None):
+    def __init__(self, message: str, *, code: str | None = None, field: str | None = None, result: Any = None):
         super().__init__(message)
         self.code = code
         self.field = field
+        self.result: Any = result

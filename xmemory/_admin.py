@@ -59,8 +59,10 @@ def _as_str_list(
     return list(value)
 
 
-def _raise_schema_notices(notices: list[Any]) -> None:
-    """Each note the server attached to a schema change, raised as an `XmemorySchemaNotice` from the caller's line."""
+def _raise_schema_notices(notices: list[Any], result: object) -> None:
+    """Each note the server attached to a schema change, raised as an `XmemorySchemaNotice` from the caller's line, with
+    the call's ``result`` on it: the change is made by then, so a caller whose warnings filter turns the notice into an
+    error still has what the call returned."""
     for notice in notices:
         note = notice if isinstance(notice, dict) else {"message": str(notice)}
         code, field = note.get("code"), note.get("field")
@@ -69,6 +71,7 @@ def _raise_schema_notices(notices: list[Any]) -> None:
                 str(note.get("message", "")),
                 code=code if isinstance(code, str) else None,
                 field=field if isinstance(field, str) else None,
+                result=result,
             ),
             stacklevel=3,
         )
@@ -122,8 +125,9 @@ class AdminAPI:
             timeout=timeout,
             schema=True,
         )
-        _raise_schema_notices(info.schema_notices)
-        return InstanceAPI(str(info.id), self._t)
+        instance = InstanceAPI(str(info.id), self._t)
+        _raise_schema_notices(info.schema_notices, instance)
+        return instance
 
     def list_instances(
         self, *, ids: list[str] | None = None, timeout: float | None = None,
@@ -277,7 +281,7 @@ class AdminAPI:
             timeout=timeout,
             schema=True,
         )
-        _raise_schema_notices(result.schema_notices)
+        _raise_schema_notices(result.schema_notices, result)
         return result
 
     def dry_run_migration(
@@ -306,7 +310,7 @@ class AdminAPI:
             timeout=timeout,
             schema=True,
         )
-        _raise_schema_notices(result.schema_notices)
+        _raise_schema_notices(result.schema_notices, result)
         return result
 
     def list_migrations(
@@ -510,8 +514,9 @@ class AsyncAdminAPI:
             timeout=timeout,
             schema=True,
         )
-        _raise_schema_notices(info.schema_notices)
-        return AsyncInstanceAPI(str(info.id), self._t)
+        instance = AsyncInstanceAPI(str(info.id), self._t)
+        _raise_schema_notices(info.schema_notices, instance)
+        return instance
 
     async def list_instances(
         self, *, ids: list[str] | None = None, timeout: float | None = None,
@@ -653,7 +658,7 @@ class AsyncAdminAPI:
             timeout=timeout,
             schema=True,
         )
-        _raise_schema_notices(result.schema_notices)
+        _raise_schema_notices(result.schema_notices, result)
         return result
 
     async def dry_run_migration(
@@ -682,7 +687,7 @@ class AsyncAdminAPI:
             timeout=timeout,
             schema=True,
         )
-        _raise_schema_notices(result.schema_notices)
+        _raise_schema_notices(result.schema_notices, result)
         return result
 
     async def list_migrations(

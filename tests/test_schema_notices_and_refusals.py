@@ -9,6 +9,7 @@ required. A schema the server refuses and names the problem of, in either error 
 before.
 """
 
+import pickle
 import uuid
 import warnings
 
@@ -111,14 +112,43 @@ def test_a_change_with_no_notes_raises_none(api, client):
     assert updated.schema_notices == [] and _notices(caught) == []
 
 
-async def test_an_async_create_and_update_raise_their_notes_too(api, async_client):
+async def test_an_async_create_update_and_dry_run_raise_their_notes_too(api, async_client):
     api.post(f"/clusters/{CLUSTER_ID}/instances").mock(return_value=httpx.Response(201, json=_ok(INSTANCE, [NOTE])))
     api.put(f"/instances/{INSTANCE_ID}/schema").mock(return_value=httpx.Response(200, json=_ok(INSTANCE, [NOTE])))
+    api.post(f"/instances/{INSTANCE_ID}/migrations/dry_run").mock(
+        return_value=httpx.Response(200, json=_ok(DRY_RUN, [NOTE]))
+    )
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         await async_client.admin.create_instance(CLUSTER_ID, "inst", SCHEMA, SchemaType.YML)
         updated = await async_client.admin.update_instance_schema(INSTANCE_ID, SCHEMA, SchemaType.YML)
-    assert updated.schema_notices == [NOTE] and len(_notices(caught)) == 2
+        planned = await async_client.admin.dry_run_migration(INSTANCE_ID, SCHEMA, SchemaType.YML)
+    assert updated.schema_notices == [NOTE]
+    assert (planned.schema_notices, planned.warnings) == ([NOTE], ["a migration note"])
+    assert [n.code for n in _notices(caught)] == [KEY_FIELDS_MADE_REQUIRED] * 3
+
+
+def test_a_notice_a_warnings_filter_raises_carries_what_the_call_returned(api, client):
+    """The change is made when the notice is raised, so a caller whose filter turns it into an error loses nothing."""
+    api.post(f"/clusters/{CLUSTER_ID}/instances").mock(return_value=httpx.Response(201, json=_ok(INSTANCE, [NOTE])))
+    api.put(f"/instances/{INSTANCE_ID}/schema").mock(return_value=httpx.Response(200, json=_ok(INSTANCE, [NOTE])))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", XmemorySchemaNotice)
+        with pytest.raises(XmemorySchemaNotice) as created:
+            client.admin.create_instance(CLUSTER_ID, "inst", SCHEMA, SchemaType.YML)
+        with pytest.raises(XmemorySchemaNotice) as updated:
+            client.admin.update_instance_schema(INSTANCE_ID, SCHEMA, SchemaType.YML)
+    assert created.value.result.id == INSTANCE_ID
+    assert updated.value.result.schema_notices == [NOTE]
+
+
+async def test_an_async_notice_a_warnings_filter_raises_carries_the_instance_handle(api, async_client):
+    api.post(f"/clusters/{CLUSTER_ID}/instances").mock(return_value=httpx.Response(201, json=_ok(INSTANCE, [NOTE])))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", XmemorySchemaNotice)
+        with pytest.raises(XmemorySchemaNotice) as created:
+            await async_client.admin.create_instance(CLUSTER_ID, "inst", SCHEMA, SchemaType.YML)
+    assert created.value.result.id == INSTANCE_ID
 
 
 def _invalid_input(details: dict) -> dict:
@@ -134,16 +164,34 @@ def _schema_refusal(details: dict) -> dict:
     }
 
 
-def test_a_create_refused_for_an_object_with_no_key_raises_schema_rejected_error(api, client):
-    api.post(f"/clusters/{CLUSTER_ID}/instances").mock(return_value=httpx.Response(422, json=_invalid_input(KEYLESS)))
+@pytest.mark.parametrize("status", [422, 200])
+def test_a_create_refused_for_an_object_with_no_key_raises_schema_rejected_error(api, client, status):
+    api.post(f"/clusters/{CLUSTER_ID}/instances").mock(
+        return_value=httpx.Response(status, json=_invalid_input(KEYLESS))
+    )
     with pytest.raises(SchemaRejectedError) as raised:
         client.admin.create_instance(CLUSTER_ID, "inst", SCHEMA, SchemaType.YML)
     assert (raised.value.schema_code, raised.value.code, raised.value.status) == (
         SCHEMA_ERROR_OBJECT_PRIMARY_KEY_EMPTY,
         "INVALID_INPUT",
-        422,
+        status,
     )
     assert isinstance(raised.value, XmemoryAPIError) and raised.value.details == KEYLESS
+
+
+def test_a_schema_rejected_error_survives_pickling(api, client):
+    """A refusal raised in a worker process reaches its parent whole."""
+    api.post(f"/clusters/{CLUSTER_ID}/instances").mock(return_value=httpx.Response(422, json=_invalid_input(KEYLESS)))
+    with pytest.raises(SchemaRejectedError) as raised:
+        client.admin.create_instance(CLUSTER_ID, "inst", SCHEMA, SchemaType.YML)
+    rebuilt = pickle.loads(pickle.dumps(raised.value))
+    assert type(rebuilt) is SchemaRejectedError and str(rebuilt) == str(raised.value)
+    assert (rebuilt.schema_code, rebuilt.code, rebuilt.status, rebuilt.details) == (
+        SCHEMA_ERROR_OBJECT_PRIMARY_KEY_EMPTY,
+        "INVALID_INPUT",
+        422,
+        KEYLESS,
+    )
 
 
 @pytest.mark.parametrize("status", [422, 200])
@@ -160,11 +208,28 @@ def test_an_update_or_dry_run_refused_raises_schema_rejected_error(api, client, 
     assert updated.value.code == "invalid_schema_references" and updated.value.status == status
 
 
-async def test_an_async_update_refused_raises_schema_rejected_error(api, async_client):
-    api.put(f"/instances/{INSTANCE_ID}/schema").mock(return_value=httpx.Response(422, json=_schema_refusal(KEYLESS)))
+@pytest.mark.parametrize("status", [422, 200])
+@pytest.mark.parametrize("call", ["create", "update", "dry_run"])
+async def test_an_async_schema_change_refused_raises_schema_rejected_error(api, async_client, call, status):
+    admin = async_client.admin
+    if call == "create":
+        api.post(f"/clusters/{CLUSTER_ID}/instances").mock(
+            return_value=httpx.Response(status, json=_invalid_input(KEYLESS))
+        )
+        sent = admin.create_instance(CLUSTER_ID, "inst", SCHEMA, SchemaType.YML)
+    elif call == "update":
+        api.put(f"/instances/{INSTANCE_ID}/schema").mock(
+            return_value=httpx.Response(status, json=_schema_refusal(KEYLESS))
+        )
+        sent = admin.update_instance_schema(INSTANCE_ID, SCHEMA, SchemaType.YML)
+    else:
+        api.post(f"/instances/{INSTANCE_ID}/migrations/dry_run").mock(
+            return_value=httpx.Response(status, json=_schema_refusal(KEYLESS))
+        )
+        sent = admin.dry_run_migration(INSTANCE_ID, SCHEMA, SchemaType.YML)
     with pytest.raises(SchemaRejectedError) as raised:
-        await async_client.admin.update_instance_schema(INSTANCE_ID, SCHEMA, SchemaType.YML)
-    assert raised.value.schema_code == SCHEMA_ERROR_OBJECT_PRIMARY_KEY_EMPTY
+        await sent
+    assert (raised.value.schema_code, raised.value.status) == (SCHEMA_ERROR_OBJECT_PRIMARY_KEY_EMPTY, status)
 
 
 def test_a_schema_failure_naming_no_schema_problem_raises_what_it_raised_before(api, client):
