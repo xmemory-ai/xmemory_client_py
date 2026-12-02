@@ -647,8 +647,10 @@ an update would clear a required field. Nothing of it is stored. The message
 gives one line per incomplete record with its fix, and `rejection` holds the
 same facts as fields (`records`, each with what is `missing` and its `fix`). Fix
 each record, stating what is missing or leaving the record out, and send the
-whole write again; the same write sent unchanged is refused again. A
-`write_async` write refused this way reports `failed` from `write_status`, with
+whole write again; the same write sent unchanged is refused again. A structured
+write refused this way is refused when it is submitted: `write_async` raises
+`WriteRejectedError` with the `rejection`, before there is a write to poll. A
+text write refused after it is queued reports `failed` from `write_status`, with
 the same `rejection` on its `error`.
 
 #### Warnings on a write
