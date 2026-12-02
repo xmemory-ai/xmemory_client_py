@@ -619,9 +619,9 @@ as a number is left empty (`"not_a_number"`), a whole-number field given a
 fraction keeps the whole part (`"truncated"`), a yes/no field given anything
 else holds a yes or a no the text didn't state (`"not_a_boolean"`), and a field
 with allowed values given a value that names none of them is not written, so it
-keeps what it held (`"not_an_allowed_value"`). A value that names one of them
-in another case, accents or surrounding spaces is stored as that value and is
-not listed. Each entry names the record as the write's other entries do, plus
+keeps what it held (`"not_an_allowed_value"`). In a field outside the key, and
+in a rename's new key, a value that names one of them in another case, accents
+or surrounding spaces is stored as that value and is not listed. Each entry names the record as the write's other entries do, plus
 `field`, `reason`, `given` (the value as given, or, for a value the write
 itself left out, the value the write proposed, such as the merged value of two
 records; text cut to 300 characters) and `stored` (the value the write stored,
@@ -639,7 +639,9 @@ A value the text gave is listed only for a record the write wrote, and one a
 field with a declared format cannot hold is not listed. A value the write
 itself left out because it names none of the allowed values, such as a rename's
 new key or the merged value of two records merged into one, is listed under the
-record it kept, with the value the field keeps in `stored`. A record left out
+record it kept, with the value the field keeps in `stored`; a rename whose old
+key no stored record holds is listed under the key it named, with `stored`
+`None`. A record left out
 because its key names none of the allowed values and no stored record has it is
 listed in `skipped_candidates`, and its key value is listed here with `stored`
 `None`. A bulk update that would set such a value is not carried out; it is
