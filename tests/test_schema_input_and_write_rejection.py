@@ -391,9 +391,9 @@ def test_text_holding_a_bare_nan_beside_a_lone_surrogate_is_sent_as_it_is(api, c
     assert _sent_schema(route) == {"yml": {"value": text}, "json_schema": None}
 
 
-def test_xmd_written_as_json_with_a_number_json_cannot_write_back_keeps_the_route_it_took_before(api, client):
+def test_xmd_written_as_json_with_a_number_json_cannot_write_back_keeps_the_json_schema_route(api, client):
     """``1e400`` decodes to infinity, which could not go back into the request, so the text is sent as it is, by the
-    JSON Schema route, as before."""
+    JSON Schema route."""
     text = '{"objects": {"Gauge": {"fields": {"reading": {"type": "float", "x-limit": 1e400}}}}, "relations": {}}'
     route = _instance_created(api)
     with pytest.warns(DeprecationWarning):
@@ -422,9 +422,9 @@ def default_int_digit_limit() -> Iterator[None]:
 
 
 @pytest.mark.usefixtures("default_int_digit_limit")
-def test_xmd_written_as_json_with_an_integer_too_long_to_convert_keeps_the_route_it_took_before(api, client):
+def test_xmd_written_as_json_with_an_integer_too_long_to_convert_keeps_the_json_schema_route(api, client):
     """An integer the interpreter will not convert from that many digits could not go back into the request as a
-    number, so the text is sent as it is, by the JSON Schema route, as before."""
+    number, so the text is sent as it is, by the JSON Schema route."""
     text = (
         '{"objects": {"Gauge": {"fields": {"serial": {"type": "int", "x-limit": ' + _LONG_INT + '}}}}, "relations": {}}'
     )
@@ -491,8 +491,7 @@ def test_xmd_nested_64_levels_goes_as_xmd(api, client, inner, mappings, call):
 @pytest.mark.parametrize("call", _SCHEMA_CALLS)
 @pytest.mark.parametrize("mappings", [False, True], ids=["lists", "mappings only"])
 def test_xmd_nested_past_64_levels_keeps_the_json_schema_route(api, client, mappings, call):
-    """A document nested more than 64 mappings and lists deep is sent as its text, by the JSON Schema route, as
-    before."""
+    """A document nested more than 64 mappings and lists deep is sent as its text, by the JSON Schema route."""
     text = _nested_xmd(_DEEPEST_XMD + 1, mappings=mappings)
     route = _schema_route(api, call)
     with pytest.warns(DeprecationWarning):
@@ -548,8 +547,8 @@ def test_a_lone_surrogate_beside_a_number_past_a_floats_range_is_still_refused(a
     ],
     ids=["no object type", "nested past 64 levels", "nested too deeply to decode"],
 )
-def test_a_lone_surrogate_in_text_that_keeps_the_json_schema_route_is_sent_as_before(api, client, text, call):
-    """The refusal is for a schema that would go as XMD: text that keeps the JSON Schema route goes as it did before,
+def test_a_lone_surrogate_in_text_that_keeps_the_json_schema_route_is_sent_as_json_schema(api, client, text, call):
+    """The refusal is for a schema that would go as XMD: text that keeps the JSON Schema route goes as JSON Schema,
     whatever it holds."""
     route = _schema_route(api, call)
     with pytest.warns(DeprecationWarning):

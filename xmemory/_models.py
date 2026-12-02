@@ -1191,8 +1191,8 @@ _LONE_SURROGATE_REFUSED = (
 # JSON Schema's keywords among them, is no XMD schema.
 _XMD_ROOT_KEYS = frozenset({"xmd_version", "title", "description", "objects", "relations"})
 # How many mappings and lists deep an XMD schema written as JSON may nest, the root mapping counting as one, and still
-# go as XMD: a deeper document keeps the JSON Schema route it took before. A schema's own structure nests a few levels;
-# the rest is room for its values.
+# go as XMD: a deeper document keeps the JSON Schema route. A schema's own structure nests a few levels; the rest is
+# room for its values.
 _XMD_MAX_DEPTH = 64
 
 
@@ -1277,8 +1277,8 @@ def _xmd_json(schema_text: str) -> dict[str, Any] | None:
         return None
     if "xmd_version" not in parsed and not _xmd_objects(parsed.get("objects")) and not _xmd_maps(parsed):
         return None
-    # A document with no object type, or nested deeper than ``_XMD_MAX_DEPTH``, keeps the text on the route it took
-    # before, whatever else it holds.
+    # A document with no object type, or nested deeper than ``_XMD_MAX_DEPTH``, keeps the text on the JSON Schema route,
+    # whatever else it holds.
     objects = parsed.get("objects")
     if not (isinstance(objects, dict) and objects):
         return None
@@ -1287,7 +1287,7 @@ def _xmd_json(schema_text: str) -> dict[str, Any] | None:
         return None
     # A lone surrogate, as a character or escaped, in a name or a string, is refused, since xmemory cannot take one,
     # whatever else the document holds. A number the request could not write back, as ``1e400`` decodes to infinity
-    # or an integer too long to convert, keeps the text on the route it took before.
+    # or an integer too long to convert, keeps the text on the JSON Schema route.
     if decoded.lone_surrogate:
         raise ValueError(_LONE_SURROGATE_REFUSED)
     if decoded.oversized_int:
@@ -1315,10 +1315,10 @@ def build_instance_schema(schema_text: str, schema_type: SchemaType | None) -> _
     """The schema payload for ``schema_text``.
 
     Text named ``SchemaType.YML`` goes as XMD text, and text named ``SchemaType.JSON`` as JSON
-    Schema, which is deprecated, as before. With no type named, the text decides: an XMD schema
-    written as JSON goes as XMD, as the decoded mapping, so every value reaches the schema as JSON
-    gave it, and one holding a lone surrogate raises ``ValueError`` before any request; other JSON
-    goes as JSON Schema; and text that is no JSON, a bare ``NaN`` or ``Infinity`` making it so,
+    Schema, as before; JSON Schema is now deprecated. With no type named, the text decides: an XMD
+    schema written as JSON goes as XMD, as the decoded mapping, so every value reaches the schema as
+    JSON gave it, and one holding a lone surrogate raises ``ValueError`` before any request; other
+    JSON goes as JSON Schema; and text that is no JSON, a bare ``NaN`` or ``Infinity`` making it so,
     goes as XMD text.
     """
     if schema_type == SchemaType.YML:
