@@ -407,7 +407,8 @@ class WriteResult(BaseModel):
     # A newer server may add a reason, so treat it as a plain string.
     # Listed for the records the write wrote, and for a value the write itself left out because it names none of the
     # allowed values, such as a rename's new key or the merged value of two records merged into one, under the record
-    # it kept with the field's value in ``stored``. A record left out because its key names none of the allowed values
+    # it kept with the field's value in ``stored``; a rename whose old key no stored record holds, under the key it
+    # named with ``stored`` ``None``. A record left out because its key names none of the allowed values
     # and no stored record has it is listed in ``skipped_candidates``, and its key value is listed here with ``stored``
     # ``None``. A bulk update that would set such a value is not carried out; it is reported as a refused entry under
     # ``changes["updated"]``, with the identifier ``refused`` and a ``reason``. Advisory: the write stored what it
