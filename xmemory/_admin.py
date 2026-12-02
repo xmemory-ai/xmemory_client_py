@@ -61,8 +61,8 @@ def _as_str_list(
 
 def _raise_schema_notices(notices: list[Any], result: object) -> None:
     """Each note the server attached to a schema change, raised as an `XmemorySchemaNotice` from the caller's line, with
-    the call's ``result`` on it: the change is made by then, so a caller whose warnings filter turns the notice into an
-    error still has what the call returned."""
+    the call's ``result`` on it: a create or an update has made its change by then, and a dry run has its preview, so a
+    caller whose warnings filter turns the notice into an error still has what the call returned."""
     for notice in notices:
         note = notice if isinstance(notice, dict) else {"message": str(notice)}
         code, field = note.get("code"), note.get("field")

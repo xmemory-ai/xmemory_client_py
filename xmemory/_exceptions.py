@@ -105,8 +105,9 @@ class XmemorySchemaNotice(UserWarning):
     """A note the server attached to a schema change (`create_instance`, `update_instance_schema`,
     `dry_run_migration`), raised as a Python warning so it is seen even where the call returns no result to carry it.
     ``code`` is the note's code, as `KEY_FIELDS_MADE_REQUIRED`; ``field`` the part of the schema it is about, when the
-    server names one; ``result`` what the call returned. The change is made when the notice is raised, so a caller whose
-    warnings filter turns it into an error still has the instance handle or the result there. ``result_id`` is the id
+    server names one; ``result`` what the call returned. A create or an update has made its change when the notice is
+    raised, and a dry run, which changes nothing, says what would be stored, so a caller whose warnings filter turns it
+    into an error still has the instance handle or the result there. ``result_id`` is the id
     the result carries, if any: a pickled notice, such as one a worker process hands its parent, keeps it and the rest,
     and keeps ``result`` when it is plain data (an update's or a dry run's), but not a create's instance handle, whose
     client does not cross processes."""
