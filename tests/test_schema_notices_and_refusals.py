@@ -12,6 +12,7 @@ before.
 import pickle
 import uuid
 import warnings
+from multiprocessing.reduction import ForkingPickler
 
 import httpx
 import pytest
@@ -177,6 +178,25 @@ def test_a_create_refused_for_an_object_with_no_key_raises_schema_rejected_error
         status,
     )
     assert isinstance(raised.value, XmemoryAPIError) and raised.value.details == KEYLESS
+
+
+def test_a_notice_a_warnings_filter_raises_on_a_create_survives_pickling_with_the_created_id(api, client):
+    """Under a strict filter in a worker process, the notice reaches the parent with the created instance's id, its
+    message, code and field, and without the handle, whose client does not cross processes."""
+    api.post(f"/clusters/{CLUSTER_ID}/instances").mock(return_value=httpx.Response(201, json=_ok(INSTANCE, [NOTE])))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", XmemorySchemaNotice)
+        with pytest.raises(XmemorySchemaNotice) as created:
+            client.admin.create_instance(CLUSTER_ID, "inst", SCHEMA, SchemaType.YML)
+    rebuilt = pickle.loads(ForkingPickler.dumps(created.value))
+    assert type(rebuilt) is XmemorySchemaNotice and str(rebuilt) == str(created.value)
+    assert (rebuilt.result_id, rebuilt.code, rebuilt.field, rebuilt.result) == (
+        INSTANCE_ID,
+        created.value.code,
+        created.value.field,
+        None,
+    )
+    assert created.value.result.id == INSTANCE_ID
 
 
 def test_a_schema_rejected_error_survives_pickling(api, client):
