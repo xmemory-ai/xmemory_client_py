@@ -768,8 +768,11 @@ so mark it `required: true`.
 - A key field the schema leaves optional is stored as required.
   `create_instance`, `update_instance_schema` and `dry_run_migration` then raise
   an `XmemorySchemaNotice` (a `UserWarning`) whose `.code` is
-  `KEY_FIELDS_MADE_REQUIRED`, and the result's `schema_notices` carries the same
-  notes. Nothing needs fixing; marking the field required stops the notice.
+  `KEY_FIELDS_MADE_REQUIRED`; the results of `update_instance_schema` and
+  `dry_run_migration` also carry the notes in `schema_notices`. The change is
+  made when the notice is raised, and its `.result` holds what the call
+  returned, also where a warnings filter turns the notice into an error.
+  Nothing needs fixing; marking the field required stops the notice.
 - A schema that adds an object with no `primary_key`, or a change that would
   remove an object's key, is refused with a `SchemaRejectedError` (an
   `XmemoryAPIError`) whose `.schema_code` is
