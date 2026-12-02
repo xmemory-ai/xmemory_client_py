@@ -516,6 +516,13 @@ class DescribeResult(BaseModel):
     # already there, and a prompt gains nothing from being told twice.
     usage_brief: str | None = None
 
+    @model_validator(mode="after")
+    def _without_the_extract_tool(self) -> DescribeResult:
+        # A server may still list the extract-only call this client no longer has: the tools and the renderers below
+        # offer an agent only calls it can make.
+        self.tools = [tool for tool in self.tools if tool.name != "extract"]
+        return self
+
     def as_text(self, *, include_http: bool = False) -> str:
         """Return a plain-text representation suitable for injecting into an LLM system prompt.
 

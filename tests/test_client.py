@@ -682,6 +682,30 @@ def test_instance_describe_exposes_the_owner_settable_fields(httpx_mock, client)
     assert "owner" not in text
 
 
+def test_instance_describe_leaves_out_the_extract_tool(httpx_mock, client):
+    """A server may still list the removed extract-only call; describe() and its renderers offer only calls this client
+    has."""
+    tool = {"description": "d", "when_to_use": "w", "parameters": [], "http_method": "POST"}
+    httpx_mock.get(f"/instances/{INSTANCE_ID}/describe").mock(return_value=httpx.Response(200, json=_api_ok([
+        {
+            "instance_id": INSTANCE_ID,
+            "instance_name": "T",
+            "schema_summary": "",
+            "tools": [
+                {**tool, "name": "read", "http_path": "/read"},
+                {**tool, "name": "extract", "http_path": "/extract"},
+            ],
+        },
+    ])))
+
+    result = client.instance(INSTANCE_ID).describe()
+
+    assert [t.name for t in result.tools] == ["read"]
+    assert "extract" not in result.as_text(include_http=True)
+    assert [t["name"] for t in result.as_anthropic_tools()] == ["read"]
+    assert [t["function"]["name"] for t in result.as_openai_tools()] == ["read"]
+
+
 def test_instance_describe_omits_the_owner_settable_fields_when_unset(httpx_mock, client):
     """An instance with no purpose or instructions renders no empty headings for them."""
     httpx_mock.get(f"/instances/{INSTANCE_ID}/describe").mock(return_value=httpx.Response(200, json=_api_ok([
