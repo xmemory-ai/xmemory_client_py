@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copyreg
 from typing import Any
 
 
@@ -63,6 +64,7 @@ class XmemoryHealthCheckError(XmemoryAPIError):
     def __init__(self, message: str, *, status: int | None = None):
         super().__init__(message, status=status)
 
+
 #: The ``schema_code`` of a schema refused because an object in it has no primary key, or because the change would
 #: empty one an object has: every object needs a ``primary_key``.
 SCHEMA_ERROR_OBJECT_PRIMARY_KEY_EMPTY = "xmd_object_primary_key_empty"
@@ -102,10 +104,36 @@ class XmemorySchemaNotice(UserWarning):
     `dry_run_migration`), raised as a Python warning so it is seen even where the call returns no result to carry it.
     ``code`` is the note's code, as `KEY_FIELDS_MADE_REQUIRED`; ``field`` the part of the schema it is about, when the
     server names one; ``result`` what the call returned. The change is made when the notice is raised, so a caller whose
-    warnings filter turns it into an error still has the instance handle or the result there."""
+    warnings filter turns it into an error still has the instance handle or the result there. ``result_id`` is the id
+    the result carries, if any: a pickled notice, such as one a worker process hands its parent, keeps it and the rest
+    but not ``result``, whose client does not cross processes."""
 
-    def __init__(self, message: str, *, code: str | None = None, field: str | None = None, result: Any = None):
+    def __init__(
+        self,
+        message: str,
+        *,
+        code: str | None = None,
+        field: str | None = None,
+        result: Any = None,
+        result_id: str | None = None,
+    ):
         super().__init__(message)
         self.code = code
         self.field = field
         self.result: Any = result
+        carried = getattr(result, "id", None)
+        self.result_id: str | None = (
+            result_id if result_id is not None else carried if isinstance(carried, str) else None
+        )
+
+
+def _schema_notice(message: str, code: str | None, field: str | None, result_id: str | None) -> XmemorySchemaNotice:
+    return XmemorySchemaNotice(message, code=code, field=field, result_id=result_id)
+
+
+def _reduce_schema_notice(notice: XmemorySchemaNotice) -> tuple[Any, ...]:
+    return (_schema_notice, (str(notice), notice.code, notice.field, notice.result_id))
+
+
+# Registered rather than a ``__reduce__``: pickle and multiprocessing's pickler both read ``copyreg``'s table first.
+copyreg.pickle(XmemorySchemaNotice, _reduce_schema_notice)
