@@ -749,9 +749,10 @@ so mark it `required: true`.
   `create_instance`, `update_instance_schema` and `dry_run_migration` then raise
   an `XmemorySchemaNotice` (a `UserWarning`) whose `.code` is
   `KEY_FIELDS_MADE_REQUIRED`; the results of `update_instance_schema` and
-  `dry_run_migration` also carry the notes in `schema_notices`. The change is
-  made when the notice is raised, and its `.result` holds what the call
-  returned, also where a warnings filter turns the notice into an error.
+  `dry_run_migration` also carry the notes in `schema_notices`. A create or a
+  schema update has made its change when the notice is raised, and a dry run,
+  which changes nothing, says what would be stored; the notice's `.result` holds
+  what the call returned, also where a warnings filter turns it into an error.
   Nothing needs fixing; marking the field required stops the notice.
 - A schema that adds an object with no `primary_key`, or a change that would
   remove an object's key, is refused with a `SchemaRejectedError` (an
