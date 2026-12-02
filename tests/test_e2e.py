@@ -1,6 +1,6 @@
 """End-to-end tests against a running server.
 
-Data operations (write/read/extract) require LLM services and may 500
+Data operations (write/read) require LLM services and may 500
 on a minimal local setup. They are tested separately so admin/instance
 management tests can pass independently.
 
@@ -160,12 +160,6 @@ def test_write_and_read(instance):
 
     read_result = inst.read("Who are the people and what are their roles?")
     assert read_result.reader_result is not None
-
-
-def test_extract(instance):
-    inst, _ = instance
-    result = inst.extract("Carol is a designer based in Berlin.")
-    assert result.objects_extracted is not None
 
 
 def test_structured_write_lifecycle(instance):

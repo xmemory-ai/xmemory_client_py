@@ -2,6 +2,16 @@
 
 All notable changes to `xmemory-ai` are documented here.
 
+## 0.29.0
+
+The instance API no longer has an extract-only call.
+
+### Removed
+
+- `extract`, on the instance API and its async twin, and its result type
+  `ExtractResult`. A text write extracts and stores in one call; to try a
+  schema on sample text, write the text to an instance kept for that.
+
 ## 0.28.3
 
 The values a write could not store as given name one more reason.

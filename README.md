@@ -88,7 +88,7 @@ asyncio.run(main())
 The client is organized into two namespaces:
 
 - **`client.admin`** — cluster management, instance lifecycle, schema and metadata management
-- **`client.instance(id)`** — instance-bound data operations (read, write, extract)
+- **`client.instance(id)`** — instance-bound data operations (read, write)
 
 ### Admin API (`client.admin`)
 
@@ -270,10 +270,6 @@ inst.write(structured_mutations=[
     ObjectMutation(object_type="item", update=ObjectUpdate(match={"label": "A"}, values={"status": "done"})),
     ObjectMutation(object_type="item", delete=ObjectDelete(match={"status": "void"}, allow_bulk=True)),
 ])
-
-# Extract (without persisting)
-result = inst.extract("Carol is a manager based in Berlin.")
-print(result.objects_extracted)
 
 # Describe: agent-facing tool docs, plus what this memory is for
 described = inst.describe()
@@ -1092,7 +1088,6 @@ except XmemoryAPIError as e:
 | `inst.write()` | `WriteResult` |
 | `inst.write_async()` | `AsyncWriteResult` |
 | `inst.write_status()` | `WriteStatusResult` |
-| `inst.extract()` | `ExtractResult` |
 | `inst.get_schema()` | `InstanceSchemaInfo` |
 | `inst.describe()` | `DescribeResult` |
 | `inst.setup_instructions()` | `AgentSetupResult` |

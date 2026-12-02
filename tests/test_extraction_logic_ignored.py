@@ -1,5 +1,5 @@
-"""``extraction_logic`` is accepted and ignored: no write or extract request carries it, and passing it prints a
-deprecation notice."""
+"""``extraction_logic`` is accepted and ignored: no write request carries it, and passing it prints a deprecation
+notice."""
 
 import inspect
 import json
@@ -16,7 +16,7 @@ BASE_URL = "https://api.xmemory.ai"
 INSTANCE_ID = str(uuid.uuid4())
 TEXT = "Bob is an engineer."
 MUTATION: dict[str, Any] = {"object_mutation": {"object_type": "person", "create": {"values": {"name": "Bob"}}}}
-METHODS = ["write", "write_async", "extract"]
+METHODS = ["write", "write_async"]
 
 
 @pytest.fixture(autouse=True)

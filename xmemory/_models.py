@@ -20,8 +20,8 @@ class SchemaType(Enum):
 
 
 class ExtractionLogic(str, Enum):
-    """Kept so code that imports it keeps working. The write and extract methods accept
-    ``extraction_logic`` and ignore it, and never send it."""
+    """Kept so code that imports it keeps working. The write methods accept ``extraction_logic``
+    and ignore it, and never send it."""
 
     FAST = "fast"
     DEEP = "deep"
@@ -447,12 +447,6 @@ class WriteStatusResult(BaseModel):
     # The server has always sent it here — this client dropped it, so the one report only an
     # async write can produce, a drop-mode write's ``skipped_out_of_scope``, was unreachable.
     changes: Any = None
-
-
-class ExtractResult(BaseModel):
-    trace_id: str | None = None
-    console_url: str | None = None
-    objects_extracted: Any = None
 
 
 class GenerateSchemaResult(BaseModel):
@@ -998,10 +992,6 @@ class _WriteRequest(BaseModel):
         if self.scope is None:
             data.pop("scope", None)
         return data
-
-
-class _ExtractRequest(BaseModel):
-    text: str
 
 
 class _WriteStatusRequest(BaseModel):
