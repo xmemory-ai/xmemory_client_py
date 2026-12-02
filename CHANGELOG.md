@@ -9,8 +9,9 @@ The instance API no longer has an extract-only call.
 ### Removed
 
 - `extract`, on the instance API and its async twin, and its result type
-  `ExtractResult`. A text write extracts and stores in one call; to try a
-  schema on sample text, write the text to an instance kept for that.
+  `ExtractResult`. A text write extracts and stores in one call. To check a
+  schema, run the XMD validator (`xmemcli xmd validate`); the API's errors
+  name what it does not accept.
 
 ## 0.28.3
 
