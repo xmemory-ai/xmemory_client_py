@@ -11,8 +11,14 @@ and `ExtractResult` are removed.
 
 - `extract`, on the instance API and its async twin, and its result type
   `ExtractResult`. A text write extracts and stores in one call. To check a
-  schema, run the XMD validator (`xmemcli xmd validate`); the API's errors
-  name what it does not accept.
+  schema, run the XMD validator (`xmemcli xmd validate <schema-file>`); the
+  API's errors name what it does not accept.
+
+### Changed
+
+- `describe()` leaves out the extract tool a server may still list, so
+  `as_text()`, `as_anthropic_tools()` and `as_openai_tools()` offer only calls
+  this client has.
 
 ## 0.28.3
 
