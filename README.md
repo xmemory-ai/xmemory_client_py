@@ -26,6 +26,7 @@ objects:
         type: str
         required: false
         description: city or location
+    primary_key: [name]
 relations: {}
 """
 
@@ -258,12 +259,13 @@ inst.write(structured_mutations=[
     RelationMutation(relation_type="employment", update=RelationUpdate(endpoints=bob_at_acme, values={"title": "lead designer"})),
 ])
 
-# A type declared with primary_key: [] has no key. Create a record with an empty
-# key and at least one non-null value; name it later by match, field values it
-# holds (compared as keys are), which must single out one record unless
-# allow_bulk=True acts on every record it matches, up to 100 records per request.
-# A relation endpoint of such a type takes match in place of key too. ObjectUpdate
-# and ObjectDelete refuse key with match, and allow_bulk without match.
+# A type an instance stores with primary_key: [], from before every object
+# needed a key, has none. Create a record with an empty key and at least one
+# non-null value; name it later by match, field values it holds (compared as
+# keys are), which must single out one record unless allow_bulk=True acts on
+# every record it matches, up to 100 records per request. A relation endpoint of
+# such a type takes match in place of key too. ObjectUpdate and ObjectDelete
+# refuse key with match, and allow_bulk without match.
 from xmemory import ObjectDelete, ObjectUpdate
 
 inst.write(structured_mutations=[
@@ -557,8 +559,8 @@ Things to know before reaching for it:
   `structured_mutations` raises a `ValueError`, since those bypass extraction
   entirely and there is nothing for a scope to anchor.
 - Only objects of a type with a **user-defined primary key** can be scoped. A
-  scope names records by that key, so a type declared `primary_key: []` has
-  nothing to name its records by.
+  scope names records by that key, so a type stored with `primary_key: []`, from
+  before every object needed a key, has nothing to name its records by.
 - The server caps the number of scoped objects per write, and can have scoped
   writes disabled entirely. Both are server-side rules, so they surface as an
   `XmemoryAPIError`.

@@ -47,6 +47,7 @@ objects:
         type: str
         required: false
         description: city or location
+    primary_key: [name]
 relations: {}
 """
 
@@ -125,6 +126,7 @@ objects:
         type: str
         required: true
         description: full name
+    primary_key: [name]
 relations: {}
 """
     result = client.admin.update_instance_schema(str(inst.id), new_schema, SchemaType.YML)
