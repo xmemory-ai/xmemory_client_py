@@ -964,17 +964,6 @@ def test_write_status_surfaces_changes(httpx_mock, client):
     assert resp.changes["skipped_out_of_scope"] == skipped
 
 
-def test_instance_extract(httpx_mock, client):
-    route = httpx_mock.post(f"/instances/{INSTANCE_ID}/extract").mock(return_value=httpx.Response(200, json=_api_ok([
-        {"trace_id": "ew-1", "objects_extracted": {"objects": []}},
-    ])))
-
-    resp = client.instance(INSTANCE_ID).extract("Bob is an engineer.")
-
-    assert resp.trace_id == "ew-1"
-    assert route.called
-
-
 # ---------------------------------------------------------------------------
 # Console links
 #
@@ -1006,11 +995,6 @@ def test_instance_extract(httpx_mock, client):
             "write_status",
             lambda inst: inst.write_status("w-1"),
             {"write_id": "w-1", "write_status": "completed", "console_url": "https://console.xmemory.ai/write/w-1"},
-        ),
-        (
-            "extract",
-            lambda inst: inst.extract("Bob is an engineer."),
-            {"trace_id": "e-1", "console_url": "https://console.xmemory.ai/extract/e-1"},
         ),
     ],
 )

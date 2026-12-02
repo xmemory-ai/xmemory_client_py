@@ -9,7 +9,6 @@ from xmemory._models import (
     AgentSetupResult,
     AsyncWriteResult,
     DescribeResult,
-    ExtractResult,
     ExtractionLogic,
     InstanceSchemaInfo,
     ReadMode,
@@ -21,7 +20,6 @@ from xmemory._models import (
     WriteMutation,
     WriteResult,
     WriteStatusResult,
-    _ExtractRequest,
     _ReadRequest,
     _WriteRequest,
     _WriteStatusRequest,
@@ -297,24 +295,6 @@ class InstanceAPI:
         return self._t.request_one(
             "POST", f"/instances/{self._id}/write_status", WriteStatusResult,
             body=_WriteStatusRequest(write_id=write_id),
-            timeout=timeout,
-        )
-
-    def extract(
-        self,
-        text: str,
-        *,
-        extraction_logic: ExtractionLogic | None = None,
-        timeout: float | None = None,
-    ) -> ExtractResult:
-        """Extract structured data from text without persisting it.
-
-        ``extraction_logic`` is accepted and ignored, with a deprecation notice; leave it out.
-        """
-        _warn_if_extraction_logic(extraction_logic)
-        return self._t.request_one(
-            "POST", f"/instances/{self._id}/extract", ExtractResult,
-            body=_ExtractRequest(text=text),
             timeout=timeout,
         )
 
@@ -664,24 +644,6 @@ class AsyncInstanceAPI:
         return await self._t.request_one(
             "POST", f"/instances/{self._id}/write_status", WriteStatusResult,
             body=_WriteStatusRequest(write_id=write_id),
-            timeout=timeout,
-        )
-
-    async def extract(
-        self,
-        text: str,
-        *,
-        extraction_logic: ExtractionLogic | None = None,
-        timeout: float | None = None,
-    ) -> ExtractResult:
-        """Extract structured data from text without persisting it.
-
-        ``extraction_logic`` is accepted and ignored, with a deprecation notice; leave it out.
-        """
-        _warn_if_extraction_logic(extraction_logic)
-        return await self._t.request_one(
-            "POST", f"/instances/{self._id}/extract", ExtractResult,
-            body=_ExtractRequest(text=text),
             timeout=timeout,
         )
 
