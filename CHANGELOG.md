@@ -2,9 +2,10 @@
 
 All notable changes to `xmemory-ai` are documented here.
 
-## 0.29.0
+## 1.0.0
 
-The instance API no longer has an extract-only call.
+The instance API no longer has an extract-only call. **Breaking:** `extract`
+and `ExtractResult` are removed.
 
 ### Removed
 
