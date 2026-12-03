@@ -646,9 +646,68 @@ reported as a refused entry under `changes["updated"]`, with the identifier
 that predates the report. Treat `reason` as a plain string: a newer server may
 add one.
 
+#### A refused write
+
+A write the server answers with `VALIDATION_ERROR` raises `WriteRejectedError`
+from `write` and `write_async`, and from their async twins. It
+is a subclass of `XmemoryAPIError`, so `except XmemoryAPIError` still catches
+it. Its `rejection` holds the server's structured details of the refused write
+when the response carries them, as a plain dict, and is `None` otherwise:
+
+```python
+from xmemory import WriteRejectedError
+
+try:
+    inst.write("Order 17 is for twenty units.")
+except WriteRejectedError as error:
+    print(error.code, error)
+    if error.rejection is not None:
+        print(error.rejection)
+```
+
+#### Warnings on a write
+
+`write` and `write_async` results, and `write_status`, carry `warnings`: the
+notes the server attached to the write, each a dict with `code` and `message`
+as the server sent it. A `write` or `write_async` result takes the result
+item's own `warnings` when the item has that key, an empty list included, and
+the response's otherwise; `write_status` takes its status item's. The list is
+empty when the server sent none.
+
+A failed write's `write_status` carries `error`, a `WriteError`: its `code` and
+`message` are the failed write's, its `details` are the error's details as the
+server sent them, such as a quota failure's `kind`, and its `rejection` holds
+the server's details of a refused write when it sends them (`None` otherwise).
+`error` is `None` while the write has not failed; `error_detail` is unchanged.
+
 ## Schema format
 
 Schemas use the XMD (Xmemory Data Model) format with `objects` and `relations`:
+YAML, or JSON with the same keys. The schema type is optional on
+`create_instance`, `update_instance_schema` and `dry_run_migration`:
+
+- Text passed as `SchemaType.YML` is sent as it is, for the server to read as
+  YAML.
+- Text passed as `SchemaType.JSON` is sent as JSON Schema, as before, whatever it
+  holds. JSON Schema is deprecated: the call now emits a `DeprecationWarning`,
+  and you should send an XMD schema instead.
+- With no type, the text decides. It is sent as XMD, as the decoded mapping, so
+  every value reaches the schema as JSON gave it, when its top level is a JSON
+  object whose every key is one an XMD schema has (`xmd_version`, `title`,
+  `description`, `objects`, `relations`), its `objects` is a nonempty mapping,
+  it nests no more than 64 mappings and lists deep (the top level counting as
+  one), and it has one of these: an `xmd_version` key, whatever the values of
+  `objects`; `objects` whose values are all mappings, at least one of them with
+  `fields`; or both `objects` and `relations` given as mappings, every value of
+  `objects` a mapping. Such a schema whose names or strings hold an unpaired
+  UTF-16 surrogate, as a character or escaped, raises `ValueError` before any
+  request, since it is not valid text. JSON nested more than 64 mappings and
+  lists deep (the top level counting as one) or too deeply to decode, and JSON
+  holding a value the request could not carry back as JSON, such as a number
+  past a float's range, is sent as JSON Schema with the warning, as is any other
+  JSON; text that is no JSON is sent as it is, as `SchemaType.YML` sends it, and
+  a bare `NaN`, `Infinity` or `-Infinity`, which JSON forbids, makes text no
+  JSON.
 
 ```yaml
 objects:
