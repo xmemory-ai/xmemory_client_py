@@ -26,6 +26,7 @@ from xmemory import (
     WriteRejectedError,
     XmemoryAPIError,
     XmemoryClient,
+    XmemorySchemaNotice,
 )
 
 CLUSTER_ID = str(uuid.uuid4())
@@ -786,10 +787,22 @@ def test_an_items_own_empty_warnings_win_over_the_envelopes(api, client):
     assert client.instance(INSTANCE_ID).write("A teal gadget.").warnings == []
 
 
-def test_a_call_that_is_no_write_leaves_the_responses_warnings_out_of_its_result(api, client):
+def test_a_dry_runs_own_warnings_stay_its_migrations_and_the_servers_notes_go_to_schema_notices(api, client):
+    """A dry run's own ``warnings`` stay its migration's: the server's notes on the schema go to ``schema_notices``."""
     body = {**_ok([{"instance_id": INSTANCE_ID, "current_version": 1}]), "warnings": NOTES}
     api.post(f"/instances/{INSTANCE_ID}/migrations/dry_run").mock(return_value=httpx.Response(200, json=body))
-    assert client.admin.dry_run_migration(INSTANCE_ID, "objects: {}", SchemaType.YML).warnings == []
+    with pytest.warns(XmemorySchemaNotice):
+        planned = client.admin.dry_run_migration(INSTANCE_ID, "objects: {}", SchemaType.YML)
+    assert (planned.warnings, planned.schema_notices) == ([], NOTES)
+
+
+def test_a_call_that_sends_no_schema_leaves_the_responses_warnings_out_of_its_result(api, client):
+    body = {**_ok([{"id": INSTANCE_ID, "cluster_id": str(uuid.uuid4()), "name": "inst"}]), "warnings": NOTES}
+    api.get(f"/instances/{INSTANCE_ID}").mock(return_value=httpx.Response(200, json=body))
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        info = client.admin.get_instance(INSTANCE_ID)
+    assert info.schema_notices == [] and not [w for w in caught if issubclass(w.category, XmemorySchemaNotice)]
 
 
 @pytest.mark.parametrize("sent", [NOTES, None], ids=["sent", "absent"])
