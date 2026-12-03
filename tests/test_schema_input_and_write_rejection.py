@@ -511,7 +511,7 @@ _UNPAIRED_IDS = ["escaped", "as a character", "in a type's name", "in an enum's 
 @pytest.mark.parametrize("call", ["create_instance", "update_instance_schema", "dry_run_migration"])
 @pytest.mark.parametrize("text", _UNPAIRED, ids=_UNPAIRED_IDS)
 def test_xmd_written_as_json_holding_a_lone_surrogate_is_refused_before_any_request(api, client, text, call):
-    """A lone surrogate, in a value or a name, escaped or as a character, is refused, since xmemory cannot take one: no
+    """A lone surrogate, in a value or a name, escaped or as a character, is refused, since it is not valid text: no
     route is mocked, so any request would fail otherwise."""
     target = CLUSTER_ID if call == "create_instance" else INSTANCE_ID
     args = (target, "inst", text) if call == "create_instance" else (target, text)
@@ -855,9 +855,8 @@ def test_a_failed_status_takes_details_rejection_over_a_mapping_of_that_name_bes
     assert status.error is not None and status.error.rejection == REJECTION
 
 
-def test_a_failed_status_the_server_stored_no_code_for_has_no_error_and_keeps_its_detail(api, client):
-    """The server sends ``error: null`` for a failed write it stored no code for: ``error`` is None, and
-    ``error_detail`` still says why."""
+def test_a_failed_status_with_a_null_error_has_no_error_and_keeps_its_detail(api, client):
+    """A failed status whose ``error`` is null gives ``error`` None, and ``error_detail`` still says why."""
     item = {"write_id": "w-1", "write_status": "failed", "error_detail": "An invented failure.", "error": None}
     api.post(f"/instances/{INSTANCE_ID}/write_status").mock(return_value=httpx.Response(200, json=_ok([item])))
     status = client.instance(INSTANCE_ID).write_status("w-1")

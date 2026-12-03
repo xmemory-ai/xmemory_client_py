@@ -677,9 +677,8 @@ empty when the server sent none.
 A failed write's `write_status` carries `error`, a `WriteError`: its `code` and
 `message` are the failed write's, its `details` are the error's details as the
 server sent them, such as a quota failure's `kind`, and its `rejection` holds
-the server's details of a refused write when it sends them (`None` otherwise). `error` is `None` while the write has not
-failed, and can be `None` on a failed write the server stored no code for: read
-`error_detail` then, which is unchanged.
+the server's details of a refused write when it sends them (`None` otherwise).
+`error` is `None` while the write has not failed; `error_detail` is unchanged.
 
 ## Schema format
 
@@ -702,7 +701,7 @@ YAML, or JSON with the same keys. The schema type is optional on
   `fields`; or both `objects` and `relations` given as mappings, every value of
   `objects` a mapping. Such a schema whose names or strings hold an unpaired
   UTF-16 surrogate, as a character or escaped, raises `ValueError` before any
-  request, since xmemory cannot take one. JSON nested more than 64 mappings and
+  request, since it is not valid text. JSON nested more than 64 mappings and
   lists deep (the top level counting as one) or too deeply to decode, and JSON
   holding a value the request could not carry back as JSON, such as a number
   past a float's range, is sent as JSON Schema with the warning, as is any other
