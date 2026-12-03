@@ -1189,9 +1189,9 @@ class _RawApiResponse(BaseModel):
 
 
 _JSON_SCHEMA_DEPRECATED = "JSON Schema input is deprecated: send an XMD schema (SchemaType.YML) instead."
-# Why an XMD schema written as JSON with a lone surrogate is refused before any request: xmemory cannot take one.
+# Why an XMD schema written as JSON with a lone surrogate is refused before any request: it is not valid text.
 _LONE_SURROGATE_REFUSED = (
-    "The schema holds an unpaired UTF-16 surrogate in a name or a string, which xmemory cannot take, so nothing was "
+    "The schema holds an unpaired UTF-16 surrogate in a name or a string, which is not valid text, so nothing was "
     "sent. Remove it, or write the whole character."
 )
 
@@ -1294,7 +1294,7 @@ def _xmd_json(schema_text: str) -> dict[str, Any] | None:
     decoded = _Decoded(parsed)
     if decoded.depth > _XMD_MAX_DEPTH:
         return None
-    # A lone surrogate, as a character or escaped, in a name or a string, is refused, since xmemory cannot take one,
+    # A lone surrogate, as a character or escaped, in a name or a string, is refused, since it is not valid text,
     # whatever else the document holds. A number the request could not write back, as ``1e400`` decodes to infinity
     # or an integer too long to convert, keeps the text on the JSON Schema route.
     if decoded.lone_surrogate:

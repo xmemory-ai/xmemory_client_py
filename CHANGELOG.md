@@ -21,8 +21,7 @@ refusals.
 - `WriteStatusResult.error`, a `WriteError`: a failed write's `code`,
   `message` and `details`, and in `rejection` the server's details of a refused
   write when it sends them.
-  `None` while the write has not failed, and can be `None` on a failed write
-  the server stored no code for; `error_detail` is unchanged.
+  `None` while the write has not failed; `error_detail` is unchanged.
 - The schema type of `create_instance`, `update_instance_schema` and
   `dry_run_migration` is optional. With no type, an XMD schema written as JSON
   is sent as XMD, as the decoded mapping, so every value reaches the schema as
@@ -34,8 +33,8 @@ refusals.
   mappings with at least one of them carrying `fields`, or both `objects` and
   `relations` given as mappings, every value of `objects` a mapping. Such a
   schema whose names or strings hold an unpaired UTF-16 surrogate, as a
-  character or escaped, raises `ValueError` before any request, since xmemory
-  cannot take one. Other JSON with no type, nested more than 64 mappings and
+  character or escaped, raises `ValueError` before any request, since it is
+  not valid text. Other JSON with no type, nested more than 64 mappings and
   lists deep (the top level counting as one) or too deeply to decode and JSON
   holding a value it cannot carry back (a number past a float's range, or an
   integer with more digits than the interpreter converts) among it, is sent as
