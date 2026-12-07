@@ -669,7 +669,9 @@ except WriteRejectedError as error:
 
 A write is refused with a `rejection` when a record it names leaves out part of
 its key, a record it creates leaves out a required field that has no default, or
-an update would clear a required field. Nothing of it is stored. The message
+an update would clear a required field. Nothing of it is stored. In a drop-mode
+scoped write, a record its scope does not name is left out instead, and the rest
+is applied. The message
 gives one line per incomplete record with its fix, and `rejection` holds the
 same facts as fields (`records`, each with what is `missing` and its `fix`). Fix
 each record, stating what is missing or leaving the record out, and send the
