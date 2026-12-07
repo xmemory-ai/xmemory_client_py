@@ -299,3 +299,51 @@ def test_a_call_that_sends_no_schema_raises_what_it_raised_before(api, client):
     with pytest.raises(XmemoryAPIError) as read:
         client.admin.get_instance(INSTANCE_ID)
     assert type(read.value) is XmemoryAPIError
+
+
+JSON_SCHEMA = '{"type": "object", "properties": {"label": {"type": "string"}}}'
+DEPRECATED = {
+    "code": "JSON_SCHEMA_DEPRECATED",
+    "message": "JSON Schema input is deprecated: send an XMD schema instead.",
+    "field": "json_schema",
+}
+
+
+def test_the_server_s_json_schema_deprecation_is_kept_but_not_raised_again(api, client):
+    """The server notes a JSON Schema submission as deprecated, and the SDK already warns with a `DeprecationWarning`
+    before sending it: that note stays in ``schema_notices`` and is not raised again as an `XmemorySchemaNotice`, so a
+    caller that turns warnings into errors but ignores deprecations gets the instance, update or preview it asked for."""
+    api.post(f"/clusters/{CLUSTER_ID}/instances").mock(
+        return_value=httpx.Response(201, json=_ok(INSTANCE, [DEPRECATED]))
+    )
+    api.put(f"/instances/{INSTANCE_ID}/schema").mock(return_value=httpx.Response(200, json=_ok(INSTANCE, [DEPRECATED])))
+    api.post(f"/instances/{INSTANCE_ID}/migrations/dry_run").mock(
+        return_value=httpx.Response(200, json=_ok(DRY_RUN, [DEPRECATED]))
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        warnings.simplefilter("ignore", DeprecationWarning)
+        created = client.admin.create_instance(CLUSTER_ID, "inst", JSON_SCHEMA, SchemaType.JSON)
+        updated = client.admin.update_instance_schema(INSTANCE_ID, JSON_SCHEMA, SchemaType.JSON)
+        planned = client.admin.dry_run_migration(INSTANCE_ID, JSON_SCHEMA, SchemaType.JSON)
+    assert created.id == INSTANCE_ID
+    assert (updated.schema_notices, planned.schema_notices) == ([DEPRECATED], [DEPRECATED])
+
+
+async def test_an_async_json_schema_deprecation_is_kept_but_not_raised_again(api, async_client):
+    """The async calls keep the server's deprecation note and do not raise it again, as the sync ones do."""
+    api.post(f"/clusters/{CLUSTER_ID}/instances").mock(
+        return_value=httpx.Response(201, json=_ok(INSTANCE, [DEPRECATED]))
+    )
+    api.put(f"/instances/{INSTANCE_ID}/schema").mock(return_value=httpx.Response(200, json=_ok(INSTANCE, [DEPRECATED])))
+    api.post(f"/instances/{INSTANCE_ID}/migrations/dry_run").mock(
+        return_value=httpx.Response(200, json=_ok(DRY_RUN, [DEPRECATED]))
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        warnings.simplefilter("ignore", DeprecationWarning)
+        created = await async_client.admin.create_instance(CLUSTER_ID, "inst", JSON_SCHEMA, SchemaType.JSON)
+        updated = await async_client.admin.update_instance_schema(INSTANCE_ID, JSON_SCHEMA, SchemaType.JSON)
+        planned = await async_client.admin.dry_run_migration(INSTANCE_ID, JSON_SCHEMA, SchemaType.JSON)
+    assert created.id == INSTANCE_ID
+    assert (updated.schema_notices, planned.schema_notices) == ([DEPRECATED], [DEPRECATED])

@@ -19,14 +19,18 @@ for an object with no key.
   Each note of those calls and of `create_instance` is also raised as an
   `XmemorySchemaNotice` (a `UserWarning`), as `KEY_FIELDS_MADE_REQUIRED` when a
   key field the schema left optional is stored as required, with what the call
-  returned in `.result`.
+  returned in `.result`. The server's note that JSON Schema input is deprecated
+  is kept in `schema_notices` but not raised: the call has already emitted a
+  `DeprecationWarning`.
 
 ### Changed
 
 - `create_instance`, `update_instance_schema` and `dry_run_migration`, on the
   admin API and its async twin, raise each note the server attaches to the
-  schema as an `XmemorySchemaNotice`, where they left the notes out before. A
-  warnings filter that turns warnings into errors raises it from these calls.
+  schema as an `XmemorySchemaNotice`, where they left the notes out before, but
+  for its note that JSON Schema input is deprecated, which the call's own
+  `DeprecationWarning` covers. A warnings filter that turns warnings into errors
+  raises it from these calls.
 - A schema the server refuses and names the problem of raises
   `SchemaRejectedError` where it raised a plain `XmemoryAPIError`; code that
   catches `XmemoryAPIError` still catches it.
