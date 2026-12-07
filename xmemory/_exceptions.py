@@ -96,8 +96,8 @@ class SchemaRejectedError(XmemoryAPIError):
         self.schema_code = schema_code
 
 
-#: The code of the note the server attaches to a schema change when it stored a key field the schema left optional as
-#: required: every key field is required.
+#: The code of the note the server attaches to a schema change when a key field the schema left optional is, or in a
+#: dry run would be, stored as required: every key field is required.
 KEY_FIELDS_MADE_REQUIRED = "KEY_FIELDS_MADE_REQUIRED"
 
 
