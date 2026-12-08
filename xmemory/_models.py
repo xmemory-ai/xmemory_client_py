@@ -17,6 +17,9 @@ from xmemory._omit_unset import OmitsUnsetKeys
 
 
 class SchemaType(Enum):
+    """How schema text is read. ``JSON`` names JSON Schema, which the server no longer accepts: a schema passed as it
+    raises ``ValueError`` before any request, saying how to convert it to XMD."""
+
     YML = 0
     JSON = 1
 
@@ -1192,6 +1195,13 @@ class _RawApiResponse(BaseModel):
 
 
 _JSON_SCHEMA_DEPRECATED = "JSON Schema input is deprecated: send an XMD schema (SchemaType.YML) instead."
+# Why a schema passed as ``SchemaType.JSON`` is refused before any request: the server takes XMD only and refuses JSON
+# Schema, saying how to convert it, which this says too, in the client's terms.
+_JSON_SCHEMA_REFUSED = (
+    "JSON Schema is no longer accepted: pass the schema as XMD (SchemaType.YML, or XMD written as JSON with no type). "
+    "To convert a JSON Schema, run `xmemcli xmd convert <file> --key TYPE=FIELD` (xmemcli 3.0.0 or later), stating "
+    "each object type's key."
+)
 # Why an XMD schema written as JSON with a lone surrogate is refused before any request: it is not valid text.
 _LONE_SURROGATE_REFUSED = (
     "The schema holds an unpaired UTF-16 surrogate in a name or a string, which is not valid text, so nothing was "
@@ -1326,13 +1336,15 @@ def _is_json(text: str) -> bool:
 def build_instance_schema(schema_text: str, schema_type: SchemaType | None) -> _InstanceSchema:
     """The schema payload for ``schema_text``.
 
-    Text named ``SchemaType.YML`` goes as XMD text, and text named ``SchemaType.JSON`` as JSON
-    Schema, as before; JSON Schema is now deprecated. With no type named, the text decides: an XMD
-    schema written as JSON goes as XMD, as the decoded mapping, so every value reaches the schema as
-    JSON gave it, and one holding a lone surrogate raises ``ValueError`` before any request; other
-    JSON goes as JSON Schema; and text that is no JSON, a bare ``NaN`` or ``Infinity`` making it so,
-    goes as XMD text.
+    Text named ``SchemaType.YML`` goes as XMD text, and text named ``SchemaType.JSON`` raises
+    ``ValueError`` before any request, saying how to convert it, as the server refuses JSON Schema.
+    With no type named, the text decides: an XMD schema written as JSON goes as XMD, as the decoded
+    mapping, so every value reaches the schema as JSON gave it, and one holding a lone surrogate
+    raises ``ValueError`` before any request; other JSON goes as JSON Schema, which is deprecated;
+    and text that is no JSON, a bare ``NaN`` or ``Infinity`` making it so, goes as XMD text.
     """
+    if schema_type == SchemaType.JSON:
+        raise ValueError(_JSON_SCHEMA_REFUSED)
     if schema_type == SchemaType.YML:
         return _InstanceSchema(yml=_SchemaPayload(value=schema_text))
     if schema_type is None:
