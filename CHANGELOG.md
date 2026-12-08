@@ -2,10 +2,11 @@
 
 All notable changes to `xmemory-ai` are documented here.
 
-## 1.2.0
+## 2.0.0
 
 Every key field required: the notes a schema change gets, and the schema refused
-for an object with no key.
+for an object with no key. A major release: text passed as `SchemaType.JSON` is
+refused before any request, as the server refuses JSON Schema.
 
 ### Added
 
@@ -34,6 +35,13 @@ for an object with no key.
 - A schema the server refuses and names the problem of raises
   `SchemaRejectedError` where it raised a plain `XmemoryAPIError`; code that
   catches `XmemoryAPIError` still catches it.
+- **Breaking:** text passed as `SchemaType.JSON` raises `ValueError` before any
+  request, since the server no longer accepts JSON Schema; it was sent as JSON
+  Schema with a `DeprecationWarning`. The message says to pass an XMD schema
+  instead, and how to convert a JSON Schema:
+  `xmemcli xmd convert <file> --key TYPE=FIELD` (xmemcli 3.0.0 or later),
+  stating each object type's key. JSON with no type that is no XMD schema is
+  still sent as JSON Schema, and the server refuses it with the same advice.
 
 ## 1.1.0
 

@@ -310,9 +310,10 @@ DEPRECATED = {
 
 
 def test_the_server_s_json_schema_deprecation_is_kept_but_not_raised_again(api, client):
-    """The server notes a JSON Schema submission as deprecated, and the SDK already warns with a `DeprecationWarning`
-    before sending it: that note stays in ``schema_notices`` and is not raised again as an `XmemorySchemaNotice`, so a
-    caller that turns warnings into errors but ignores deprecations gets the instance, update or preview it asked for."""
+    """The server notes a JSON Schema submission (sent with no type named) as deprecated, and the SDK already warns with
+    a `DeprecationWarning` before sending it: that note stays in ``schema_notices`` and is not raised again as an
+    `XmemorySchemaNotice`, so a caller that turns warnings into errors but ignores deprecations gets the instance,
+    update or preview it asked for."""
     api.post(f"/clusters/{CLUSTER_ID}/instances").mock(
         return_value=httpx.Response(201, json=_ok(INSTANCE, [DEPRECATED]))
     )
@@ -323,9 +324,9 @@ def test_the_server_s_json_schema_deprecation_is_kept_but_not_raised_again(api, 
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         warnings.simplefilter("ignore", DeprecationWarning)
-        created = client.admin.create_instance(CLUSTER_ID, "inst", JSON_SCHEMA, SchemaType.JSON)
-        updated = client.admin.update_instance_schema(INSTANCE_ID, JSON_SCHEMA, SchemaType.JSON)
-        planned = client.admin.dry_run_migration(INSTANCE_ID, JSON_SCHEMA, SchemaType.JSON)
+        created = client.admin.create_instance(CLUSTER_ID, "inst", JSON_SCHEMA)
+        updated = client.admin.update_instance_schema(INSTANCE_ID, JSON_SCHEMA)
+        planned = client.admin.dry_run_migration(INSTANCE_ID, JSON_SCHEMA)
     assert created.id == INSTANCE_ID
     assert (updated.schema_notices, planned.schema_notices) == ([DEPRECATED], [DEPRECATED])
 
@@ -342,8 +343,8 @@ async def test_an_async_json_schema_deprecation_is_kept_but_not_raised_again(api
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         warnings.simplefilter("ignore", DeprecationWarning)
-        created = await async_client.admin.create_instance(CLUSTER_ID, "inst", JSON_SCHEMA, SchemaType.JSON)
-        updated = await async_client.admin.update_instance_schema(INSTANCE_ID, JSON_SCHEMA, SchemaType.JSON)
-        planned = await async_client.admin.dry_run_migration(INSTANCE_ID, JSON_SCHEMA, SchemaType.JSON)
+        created = await async_client.admin.create_instance(CLUSTER_ID, "inst", JSON_SCHEMA)
+        updated = await async_client.admin.update_instance_schema(INSTANCE_ID, JSON_SCHEMA)
+        planned = await async_client.admin.dry_run_migration(INSTANCE_ID, JSON_SCHEMA)
     assert created.id == INSTANCE_ID
     assert (updated.schema_notices, planned.schema_notices) == ([DEPRECATED], [DEPRECATED])

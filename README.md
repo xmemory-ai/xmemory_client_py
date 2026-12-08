@@ -669,17 +669,20 @@ except WriteRejectedError as error:
 
 A write is refused with a `rejection` when a record it names leaves out part of
 its key, a record it creates leaves out a required field that has no default, or
-an update would clear a required field. Nothing of it is stored. In a drop-mode
-scoped write, a record its scope does not name is left out instead; the rest of
-the write must still meet these rules, or all of it is refused. The message
-gives one line per incomplete record with its fix, and `rejection` holds the
-same facts as fields (`records`, each with what is `missing` and its `fix`). Fix
-each record, stating what is missing or leaving the record out, and send the
-whole write again; the same write sent unchanged is refused again. A structured
-write refused this way is refused when it is submitted: `write_async` raises
-`WriteRejectedError` with the `rejection`, before there is a write to poll. A
-text write refused after it is queued reports `failed` from `write_status`, with
-the same `rejection` on its `error`.
+a change in it would clear a required field. Nothing of it is stored. Only a
+bulk update in a text write that would clear a required field is declined on its
+own and reported, while the rest of the write goes on. In a drop-mode scoped
+write, a record its scope does not name is left out instead; the rest of the
+write must still meet these rules, or all of it is refused. The message gives
+one line per incomplete record with its fix, and `rejection` holds the same
+facts as fields (`records`, each with what is `missing` and its `fix`). Fix each
+record, stating what is missing or leaving the record out, and send the whole
+write again; the same write sent unchanged is refused again. A structured write
+refused this way is refused when it is submitted: `write_async` raises
+`WriteRejectedError` with the `rejection`, before there is a write to poll,
+unless a later change in it might settle a field it clears: that write, like a
+text write refused after it is queued, reports `failed` from `write_status`,
+with the same `rejection` on its `error`.
 
 #### Warnings on a write
 
@@ -704,9 +707,11 @@ YAML, or JSON with the same keys. The schema type is optional on
 
 - Text passed as `SchemaType.YML` is sent as it is, for the server to read as
   YAML.
-- Text passed as `SchemaType.JSON` is sent as JSON Schema, as before, whatever it
-  holds. JSON Schema is deprecated: the call now emits a `DeprecationWarning`,
-  and you should send an XMD schema instead.
+- Text passed as `SchemaType.JSON` raises `ValueError` before any request,
+  whatever it holds: the server no longer accepts JSON Schema. The message says
+  to pass an XMD schema instead, and how to convert a JSON Schema:
+  `xmemcli xmd convert <file> --key TYPE=FIELD` (xmemcli 3.0.0 or later),
+  stating each object type's key.
 - With no type, the text decides. It is sent as XMD, as the decoded mapping, so
   every value reaches the schema as JSON gave it, when its top level is a JSON
   object whose every key is one an XMD schema has (`xmd_version`, `title`,
@@ -720,8 +725,9 @@ YAML, or JSON with the same keys. The schema type is optional on
   request, since it is not valid text. JSON nested more than 64 mappings and
   lists deep (the top level counting as one) or too deeply to decode, and JSON
   holding a value the request could not carry back as JSON, such as a number
-  past a float's range, is sent as JSON Schema with the warning, as is any other
-  JSON; text that is no JSON is sent as it is, as `SchemaType.YML` sends it, and
+  past a float's range, is sent as JSON Schema with a `DeprecationWarning`, as is
+  any other JSON, and the server refuses it with the same advice on converting
+  it; text that is no JSON is sent as it is, as `SchemaType.YML` sends it, and
   a bare `NaN`, `Infinity` or `-Infinity`, which JSON forbids, makes text no
   JSON.
 
