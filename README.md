@@ -668,8 +668,12 @@ except WriteRejectedError as error:
 ```
 
 A write is refused with a `rejection` when a record it names leaves out part of
-its key, a record it creates leaves out a required field that has no default, or
-a change in it would clear a required field. Nothing of it is stored. Only a
+its key, a record it creates has no usable value for a required field (neither
+its own nor the field's declared default), or a change in it would clear a
+required field. A null, or a blank that is not one of the field's allowed
+values, is no value: to take a field's default, leave the field out, since a
+create that sends a null or such a blank for a required field is refused even
+when the field has a default. Nothing of it is stored. Only a
 bulk update in a text write that would clear a required field is declined on its
 own and reported, while the rest of the write goes on. In a drop-mode scoped
 write, a record its scope does not name is left out instead; the rest of the
