@@ -1,6 +1,6 @@
 [project]
 name = "xmemory-ai"
-version = "1.1.0"
+version = "2.0.0"
 description = "Python client library for the xmemory API"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -48,7 +48,8 @@ asyncio_mode = "auto"
 asyncio_default_test_loop_scope = "session"
 cache_dir = ".pytest_cache"
 markers=[
-    "slow: slow integration tests"
+    "slow: slow integration tests",
+    "unsent: the test mocks a route its refused call must never reach",
 ]
 
 [tool.ruff]

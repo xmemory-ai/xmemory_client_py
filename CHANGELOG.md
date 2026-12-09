@@ -2,6 +2,49 @@
 
 All notable changes to `xmemory-ai` are documented here.
 
+## 2.0.0
+
+Every key field required: the notes a schema change gets, and the schema refused
+for an object with no key. A major release: text passed as `SchemaType.JSON` is
+refused before any request, as the server refuses JSON Schema.
+
+### Added
+
+- `SchemaRejectedError`, a subclass of `XmemoryAPIError`, raised by
+  `create_instance`, `update_instance_schema` and `dry_run_migration` when the
+  server refuses the schema and names the problem; `.schema_code` holds the
+  server's code, as `SCHEMA_ERROR_OBJECT_PRIMARY_KEY_EMPTY` for an object with no
+  primary key.
+- `schema_notices` on the results of `update_instance_schema` and
+  `dry_run_migration`: the notes the server attached to the schema, as sent.
+  Each note of those calls and of `create_instance` is also raised as an
+  `XmemorySchemaNotice` (a `UserWarning`), as `KEY_FIELDS_MADE_REQUIRED` when a
+  key field the schema left optional is stored as required, with what the call
+  returned in `.result` and every note of the call in `.schema_notices`, so a
+  warnings filter that raises the first loses none of the rest. The server's
+  note that JSON Schema input is deprecated
+  is kept in `schema_notices` but not raised: the call has already emitted a
+  `DeprecationWarning`.
+
+### Changed
+
+- `create_instance`, `update_instance_schema` and `dry_run_migration`, on the
+  admin API and its async twin, raise each note the server attaches to the
+  schema as an `XmemorySchemaNotice`, where they left the notes out before, but
+  for its note that JSON Schema input is deprecated, which the call's own
+  `DeprecationWarning` covers. A warnings filter that turns warnings into errors
+  raises it from these calls.
+- A schema the server refuses and names the problem of raises
+  `SchemaRejectedError` where it raised a plain `XmemoryAPIError`; code that
+  catches `XmemoryAPIError` still catches it.
+- **Breaking:** text passed as `SchemaType.JSON` raises `ValueError` before any
+  request, since the server no longer accepts JSON Schema; it was sent as JSON
+  Schema with a `DeprecationWarning`. The message says to pass an XMD schema
+  instead, and how to convert a JSON Schema:
+  `xmemcli xmd convert <file> --key TYPE=FIELD` (xmemcli 3.0.0 or later),
+  stating each object type's key. JSON with no type that is no XMD schema is
+  still sent as JSON Schema, and the server refuses it with the same advice.
+
 ## 1.1.0
 
 An optional schema type that sends XMD written as JSON as XMD, and typed write

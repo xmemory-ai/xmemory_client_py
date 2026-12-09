@@ -1,7 +1,8 @@
 """How schema text is sent, and what a refused write raises.
 
-Text passed as ``SchemaType.YML`` is sent as it is, and text passed as ``SchemaType.JSON`` as JSON Schema, as before;
-JSON Schema now also emits a ``DeprecationWarning``, which is new. With no type named, an XMD schema written as JSON is
+Text passed as ``SchemaType.YML`` is sent as it is, and text passed as ``SchemaType.JSON`` is refused before any request
+with how to convert it, as the server refuses JSON Schema; JSON Schema sent with no type named emits a
+``DeprecationWarning``. With no type named, an XMD schema written as JSON is
 sent as XMD, as the decoded mapping; any other JSON text, a JSON Schema using ``objects`` as an annotation among it, as
 JSON Schema, with the warning; and text that is no JSON, a bare ``NaN`` or ``Infinity`` making it so, as it is. A write
 the server answers with ``VALIDATION_ERROR`` raises ``WriteRejectedError``, an ``XmemoryAPIError``, carrying the
@@ -26,6 +27,7 @@ from xmemory import (
     WriteRejectedError,
     XmemoryAPIError,
     XmemoryClient,
+    XmemorySchemaNotice,
 )
 
 CLUSTER_ID = str(uuid.uuid4())
@@ -49,8 +51,9 @@ def _error(code: str, message: str, **extra: object) -> dict:
 
 
 @pytest.fixture(autouse=True)
-def api():
-    with respx.mock(base_url=BASE_URL) as mock:
+def api(request: pytest.FixtureRequest):
+    # A test marked ``unsent`` mocks the route its refused call must never reach, so that route goes uncalled.
+    with respx.mock(base_url=BASE_URL, assert_all_called=request.node.get_closest_marker("unsent") is None) as mock:
         yield mock
 
 
@@ -264,18 +267,19 @@ def test_json_nested_too_deeply_to_decode_keeps_the_json_schema_route(api, clien
     assert _sent_schema(route) == {"yml": None, "json_schema": {"value": text}}
 
 
-def test_a_json_schema_is_still_sent_as_json_schema_and_warns_once(api, client):
+def test_a_json_schema_with_no_type_is_still_sent_as_json_schema_and_warns_once(api, client):
     route = _instance_created(api)
     with pytest.warns(DeprecationWarning) as caught:
-        client.admin.create_instance(CLUSTER_ID, "inst", JSON_SCHEMA, SchemaType.JSON)
+        client.admin.create_instance(CLUSTER_ID, "inst", JSON_SCHEMA)
     assert [str(warning.message) for warning in caught] == [DEPRECATED]
     # Pointed at the caller's line, so the default filters show it in a script run directly.
     assert caught[0].filename == __file__
     assert _sent_schema(route) == {"yml": None, "json_schema": {"value": JSON_SCHEMA}}
 
 
-# Text a caller names as JSON goes as JSON Schema whatever it holds, as before: an XMD schema written as JSON among it,
-# one with a field format XMD does not take, one holding a lone surrogate, and one holding a bare NaN.
+# Text a caller names as JSON is refused before any request whatever it holds, as the server refuses JSON Schema: an XMD
+# schema written as JSON among it, one with a field format XMD does not take, one holding a lone surrogate, and one
+# holding a bare NaN.
 _NAMED_JSON = [
     XMD_AS_JSON,
     json.dumps(
@@ -296,22 +300,40 @@ _NAMED_JSON = [
 _NAMED_JSON_IDS = ["xmd written as json", "a field format xmd does not take", "a lone surrogate", "a bare nan"]
 
 
-@pytest.mark.parametrize("call", _SCHEMA_CALLS)
-@pytest.mark.parametrize("text", _NAMED_JSON, ids=_NAMED_JSON_IDS)
-def test_text_named_json_goes_as_json_schema_whatever_it_holds(api, client, text, call):
-    route = _schema_route(api, call)
-    with pytest.warns(DeprecationWarning):
-        getattr(client.admin, call)(*_schema_args(call, text), SchemaType.JSON)
-    assert _sent_schema(route) == {"yml": None, "json_schema": {"value": text}}
+# What a schema named ``SchemaType.JSON`` raises: the server's own refusal of JSON Schema, in the client's terms.
+JSON_REFUSED = (
+    "JSON Schema is no longer accepted: pass the schema as XMD (SchemaType.YML, or XMD written as JSON with no type). "
+    "To convert a JSON Schema, run `xmemcli xmd convert <file> --key TYPE=FIELD` (xmemcli 3.0.0 or later), stating "
+    "each object type's key."
+)
 
 
+@pytest.mark.unsent
 @pytest.mark.parametrize("call", _SCHEMA_CALLS)
 @pytest.mark.parametrize("text", _NAMED_JSON, ids=_NAMED_JSON_IDS)
-async def test_the_async_calls_send_text_named_json_as_json_schema_whatever_it_holds(api, async_client, text, call):
+def test_text_named_json_is_refused_before_any_request_with_how_to_convert_it(api, client, text, call):
     route = _schema_route(api, call)
-    with pytest.warns(DeprecationWarning):
-        await getattr(async_client.admin, call)(*_schema_args(call, text), SchemaType.JSON)
-    assert _sent_schema(route) == {"yml": None, "json_schema": {"value": text}}
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        with pytest.raises(ValueError) as refused:
+            getattr(client.admin, call)(*_schema_args(call, text), SchemaType.JSON)
+    assert str(refused.value) == JSON_REFUSED
+    assert not route.called
+    assert [warning.category for warning in caught] == []
+
+
+@pytest.mark.unsent
+@pytest.mark.parametrize("call", _SCHEMA_CALLS)
+@pytest.mark.parametrize("text", _NAMED_JSON, ids=_NAMED_JSON_IDS)
+async def test_the_async_calls_refuse_text_named_json_before_any_request(api, async_client, text, call):
+    route = _schema_route(api, call)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        with pytest.raises(ValueError) as refused:
+            await getattr(async_client.admin, call)(*_schema_args(call, text), SchemaType.JSON)
+    assert str(refused.value) == JSON_REFUSED
+    assert not route.called
+    assert [warning.category for warning in caught] == []
 
 
 @pytest.mark.parametrize("call", _SCHEMA_CALLS)
@@ -572,11 +594,16 @@ def test_xmd_written_as_json_with_a_surrogate_pair_is_sent_as_xmd(api, client):
     assert _sent_schema(route) == {"yml": {"value": json.loads(text)}, "json_schema": None}
 
 
-def test_text_that_is_not_json_named_json_is_sent_as_json_schema_as_before(api, client):
+@pytest.mark.unsent
+def test_text_that_is_not_json_named_json_is_refused_before_any_request_too(api, client):
     route = _instance_created(api)
-    with pytest.warns(DeprecationWarning):
-        client.admin.create_instance(CLUSTER_ID, "inst", "not json at all", SchemaType.JSON)
-    assert _sent_schema(route) == {"yml": None, "json_schema": {"value": "not json at all"}}
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        with pytest.raises(ValueError) as refused:
+            client.admin.create_instance(CLUSTER_ID, "inst", "not json at all", SchemaType.JSON)
+    assert str(refused.value) == JSON_REFUSED
+    assert not route.called
+    assert [warning.category for warning in caught] == []
 
 
 def test_yml_text_is_sent_as_before_without_a_warning(api, client):
@@ -786,10 +813,22 @@ def test_an_items_own_empty_warnings_win_over_the_envelopes(api, client):
     assert client.instance(INSTANCE_ID).write("A teal gadget.").warnings == []
 
 
-def test_a_call_that_is_no_write_leaves_the_responses_warnings_out_of_its_result(api, client):
+def test_a_dry_runs_own_warnings_stay_its_migrations_and_the_servers_notes_go_to_schema_notices(api, client):
+    """A dry run's own ``warnings`` stay its migration's: the server's notes on the schema go to ``schema_notices``."""
     body = {**_ok([{"instance_id": INSTANCE_ID, "current_version": 1}]), "warnings": NOTES}
     api.post(f"/instances/{INSTANCE_ID}/migrations/dry_run").mock(return_value=httpx.Response(200, json=body))
-    assert client.admin.dry_run_migration(INSTANCE_ID, "objects: {}", SchemaType.YML).warnings == []
+    with pytest.warns(XmemorySchemaNotice):
+        planned = client.admin.dry_run_migration(INSTANCE_ID, "objects: {}", SchemaType.YML)
+    assert (planned.warnings, planned.schema_notices) == ([], NOTES)
+
+
+def test_a_call_that_sends_no_schema_leaves_the_responses_warnings_out_of_its_result(api, client):
+    body = {**_ok([{"id": INSTANCE_ID, "cluster_id": str(uuid.uuid4()), "name": "inst"}]), "warnings": NOTES}
+    api.get(f"/instances/{INSTANCE_ID}").mock(return_value=httpx.Response(200, json=body))
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        info = client.admin.get_instance(INSTANCE_ID)
+    assert info.schema_notices == [] and not [w for w in caught if issubclass(w.category, XmemorySchemaNotice)]
 
 
 @pytest.mark.parametrize("sent", [NOTES, None], ids=["sent", "absent"])

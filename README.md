@@ -26,6 +26,7 @@ objects:
         type: str
         required: false
         description: city or location
+    primary_key: [name]
 relations: {}
 """
 
@@ -258,12 +259,13 @@ inst.write(structured_mutations=[
     RelationMutation(relation_type="employment", update=RelationUpdate(endpoints=bob_at_acme, values={"title": "lead designer"})),
 ])
 
-# A type declared with primary_key: [] has no key. Create a record with an empty
-# key and at least one non-null value; name it later by match, field values it
-# holds (compared as keys are), which must single out one record unless
-# allow_bulk=True acts on every record it matches, up to 100 records per request.
-# A relation endpoint of such a type takes match in place of key too. ObjectUpdate
-# and ObjectDelete refuse key with match, and allow_bulk without match.
+# A type an instance stores with primary_key: [], from before every object
+# needed a key, has none. Create a record with an empty key and at least one
+# non-null value; name it later by match, field values it holds (compared as
+# keys are), which must single out one record unless allow_bulk=True acts on
+# every record it matches, up to 100 records per request. A relation endpoint of
+# such a type takes match in place of key too. ObjectUpdate and ObjectDelete
+# refuse key with match, and allow_bulk without match.
 from xmemory import ObjectDelete, ObjectUpdate
 
 inst.write(structured_mutations=[
@@ -557,8 +559,8 @@ Things to know before reaching for it:
   `structured_mutations` raises a `ValueError`, since those bypass extraction
   entirely and there is nothing for a scope to anchor.
 - Only objects of a type with a **user-defined primary key** can be scoped. A
-  scope names records by that key, so a type declared `primary_key: []` has
-  nothing to name its records by.
+  scope names records by that key, so a type stored with `primary_key: []`, from
+  before every object needed a key, has nothing to name its records by.
 - The server caps the number of scoped objects per write, and can have scoped
   writes disabled entirely. Both are server-side rules, so they surface as an
   `XmemoryAPIError`.
@@ -665,6 +667,27 @@ except WriteRejectedError as error:
         print(error.rejection)
 ```
 
+A write is refused with a `rejection` when a record it names leaves out part of
+its key, a record it creates has no usable value for a required field (neither
+its own nor the field's declared default), or a change in it would clear a
+required field. A null, or a blank that is not one of the field's allowed
+values, is no value: to take a field's default, leave the field out, since a
+create that sends a null or such a blank for a required field is refused even
+when the field has a default. Nothing of it is stored. Only a
+bulk update in a text write that would clear a required field is declined on its
+own and reported, while the rest of the write goes on. In a drop-mode scoped
+write, a record its scope does not name is left out instead; the rest of the
+write must still meet these rules, or all of it is refused. The message gives
+one line per incomplete record with its fix, and `rejection` holds the same
+facts as fields (`records`, each with what is `missing` and its `fix`). Fix each
+record, stating what is missing or leaving the record out, and send the whole
+write again; the same write sent unchanged is refused again. A structured write
+refused this way is refused when it is submitted: `write_async` raises
+`WriteRejectedError` with the `rejection`, before there is a write to poll,
+unless a later change in it might settle a field it clears: that write, like a
+text write refused after it is queued, reports `failed` from `write_status`,
+with the same `rejection` on its `error`.
+
 #### Warnings on a write
 
 `write` and `write_async` results, and `write_status`, carry `warnings`: the
@@ -688,9 +711,11 @@ YAML, or JSON with the same keys. The schema type is optional on
 
 - Text passed as `SchemaType.YML` is sent as it is, for the server to read as
   YAML.
-- Text passed as `SchemaType.JSON` is sent as JSON Schema, as before, whatever it
-  holds. JSON Schema is deprecated: the call now emits a `DeprecationWarning`,
-  and you should send an XMD schema instead.
+- Text passed as `SchemaType.JSON` raises `ValueError` before any request,
+  whatever it holds: the server no longer accepts JSON Schema. The message says
+  to pass an XMD schema instead, and how to convert a JSON Schema:
+  `xmemcli xmd convert <file> --key TYPE=FIELD` (xmemcli 3.0.0 or later),
+  stating each object type's key.
 - With no type, the text decides. It is sent as XMD, as the decoded mapping, so
   every value reaches the schema as JSON gave it, when its top level is a JSON
   object whose every key is one an XMD schema has (`xmd_version`, `title`,
@@ -704,8 +729,9 @@ YAML, or JSON with the same keys. The schema type is optional on
   request, since it is not valid text. JSON nested more than 64 mappings and
   lists deep (the top level counting as one) or too deeply to decode, and JSON
   holding a value the request could not carry back as JSON, such as a number
-  past a float's range, is sent as JSON Schema with the warning, as is any other
-  JSON; text that is no JSON is sent as it is, as `SchemaType.YML` sends it, and
+  past a float's range, is sent as JSON Schema with a `DeprecationWarning`, as is
+  any other JSON, and the server refuses it with the same advice on converting
+  it; text that is no JSON is sent as it is, as `SchemaType.YML` sends it, and
   a bare `NaN`, `Infinity` or `-Infinity`, which JSON forbids, makes text no
   JSON.
 
@@ -748,6 +774,40 @@ relations:
 Field types: `str`, `int`, `float` and `bool`; `string`, `integer` and `boolean`
 are accepted as aliases. There is no date type: store dates and times in a `str`
 field, and say in its description how they are written.
+
+### Keys
+
+Every object needs a `primary_key`: the fields that tell one of its records from
+another, such as a name or a code the text states. Every key field is required,
+so mark it `required: true`.
+
+- A key field the schema leaves optional is stored as required.
+  `create_instance`, `update_instance_schema` and `dry_run_migration` then raise
+  an `XmemorySchemaNotice` (a `UserWarning`) whose `.code` is
+  `KEY_FIELDS_MADE_REQUIRED`; the results of `update_instance_schema` and
+  `dry_run_migration` also carry the notes in `schema_notices`. A create or a
+  schema update has made its change when the notice is raised, and a dry run,
+  which changes nothing, says what would be stored; the notice's `.result` holds
+  what the call returned, also where a warnings filter turns it into an error,
+  and its `.schema_notices` every note of the call, so a filter that raises the
+  first loses none of the rest.
+  Nothing needs fixing; marking the field required stops the notice.
+- A schema that adds an object with no `primary_key`, or a change that would
+  remove an object's key, is refused with a `SchemaRejectedError` (an
+  `XmemoryAPIError`) whose `.schema_code` is
+  `SCHEMA_ERROR_OBJECT_PRIMARY_KEY_EMPTY`. The message names the object: give it
+  a key and send the schema again.
+
+```python
+from xmemory import SCHEMA_ERROR_OBJECT_PRIMARY_KEY_EMPTY, SchemaRejectedError
+
+try:
+    client.admin.update_instance_schema(instance_id, schema_yaml, SchemaType.YML)
+except SchemaRejectedError as e:
+    if e.schema_code == SCHEMA_ERROR_OBJECT_PRIMARY_KEY_EMPTY:
+        print(e)  # names the object to give a primary_key, then send the schema again
+    raise
+```
 
 Fields and objects may also carry labels that xmemory sets: `field_kind` on a
 field (`free_text`, `state` or `value`) and `interval` on an object (`true` or
