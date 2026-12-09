@@ -20,7 +20,9 @@ refused before any request, as the server refuses JSON Schema.
   Each note of those calls and of `create_instance` is also raised as an
   `XmemorySchemaNotice` (a `UserWarning`), as `KEY_FIELDS_MADE_REQUIRED` when a
   key field the schema left optional is stored as required, with what the call
-  returned in `.result`. The server's note that JSON Schema input is deprecated
+  returned in `.result` and every note of the call in `.schema_notices`, so a
+  warnings filter that raises the first loses none of the rest. The server's
+  note that JSON Schema input is deprecated
   is kept in `schema_notices` but not raised: the call has already emitted a
   `DeprecationWarning`.
 
