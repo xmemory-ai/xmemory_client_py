@@ -347,6 +347,26 @@ def test_the_server_s_json_schema_deprecation_is_kept_but_not_raised_again(api, 
     assert (updated.schema_notices, planned.schema_notices) == ([DEPRECATED], [DEPRECATED])
 
 
+def test_the_json_schema_deprecation_beside_another_note_skips_only_itself(api, client):
+    """The deprecation note is passed over, and the note after it is still raised, by each of the three calls."""
+    api.post(f"/clusters/{CLUSTER_ID}/instances").mock(
+        return_value=httpx.Response(201, json=_ok(INSTANCE, [DEPRECATED, NOTE]))
+    )
+    api.put(f"/instances/{INSTANCE_ID}/schema").mock(
+        return_value=httpx.Response(200, json=_ok(INSTANCE, [DEPRECATED, NOTE]))
+    )
+    api.post(f"/instances/{INSTANCE_ID}/migrations/dry_run").mock(
+        return_value=httpx.Response(200, json=_ok(DRY_RUN, [DEPRECATED, NOTE]))
+    )
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        warnings.simplefilter("ignore", DeprecationWarning)
+        client.admin.create_instance(CLUSTER_ID, "inst", JSON_SCHEMA)
+        client.admin.update_instance_schema(INSTANCE_ID, JSON_SCHEMA)
+        client.admin.dry_run_migration(INSTANCE_ID, JSON_SCHEMA)
+    assert [n.code for n in _notices(caught)] == [KEY_FIELDS_MADE_REQUIRED] * 3
+
+
 async def test_an_async_json_schema_deprecation_is_kept_but_not_raised_again(api, async_client):
     """The async calls keep the server's deprecation note and do not raise it again, as the sync ones do."""
     api.post(f"/clusters/{CLUSTER_ID}/instances").mock(
