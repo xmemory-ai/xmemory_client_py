@@ -67,7 +67,8 @@ _SERVER_JSON_SCHEMA_DEPRECATED = "JSON_SCHEMA_DEPRECATED"
 def _raise_schema_notices(notices: list[Any], result: object) -> None:
     """Each note the server attached to a schema change, raised as an `XmemorySchemaNotice` from the caller's line, with
     the call's ``result`` on it: a create or an update has made its change by then, and a dry run has its preview, so a
-    caller whose warnings filter turns the notice into an error still has what the call returned. The server's note that
+    caller whose warnings filter turns the notice into an error still has what the call returned, and every note of the
+    call in ``schema_notices``, those after the one it raised too. The server's note that
     JSON Schema input is deprecated is not raised: the SDK's own `DeprecationWarning` already said so, under the
     caller's filter for deprecations."""
     for notice in notices:
@@ -81,6 +82,7 @@ def _raise_schema_notices(notices: list[Any], result: object) -> None:
                 code=code if isinstance(code, str) else None,
                 field=field if isinstance(field, str) else None,
                 result=result,
+                schema_notices=notices,
             ),
             stacklevel=3,
         )

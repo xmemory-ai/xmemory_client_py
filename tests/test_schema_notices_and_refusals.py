@@ -152,6 +152,22 @@ async def test_an_async_notice_a_warnings_filter_raises_carries_the_instance_han
     assert created.value.result.id == INSTANCE_ID
 
 
+def test_a_notice_a_warnings_filter_raises_carries_every_note_of_the_call(api, client):
+    """A strict filter stops a create at its first note, and a create returns no result to keep the rest, so each notice
+    carries the call's notes in ``schema_notices``, the raised one and all after it."""
+    other = {**NOTE, "field": "objects.Widget.primary_key"}
+    api.post(f"/clusters/{CLUSTER_ID}/instances").mock(
+        return_value=httpx.Response(201, json=_ok(INSTANCE, [NOTE, other]))
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", XmemorySchemaNotice)
+        with pytest.raises(XmemorySchemaNotice) as created:
+            client.admin.create_instance(CLUSTER_ID, "inst", SCHEMA, SchemaType.YML)
+    assert created.value.field == NOTE["field"]
+    assert created.value.schema_notices == [NOTE, other]
+    assert pickle.loads(ForkingPickler.dumps(created.value)).schema_notices == [NOTE, other]
+
+
 def _invalid_input(details: dict) -> dict:
     return {"ids": [], "items": [], "errors": [{"code": "INVALID_INPUT", "message": "No key.", "details": details}]}
 
