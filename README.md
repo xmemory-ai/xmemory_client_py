@@ -860,6 +860,9 @@ relations:
   link by every endpoint and sets them (see the structured write example above).
   A key over the relation's roles, as above, keeps the same two records to one
   link, so an `update` by their endpoints never finds more than one.
+- A number written with a percent, per mille or per ten thousand sign, such as
+  `15%`, is not read into a link's number field, which declares no `format`:
+  send that value in a relation mutation.
 
 ### Mergeable text fields
 
