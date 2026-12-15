@@ -154,8 +154,8 @@ class ChangeField(_OmitsUnsetKeys):
 class AddRelation(_OmitsUnsetKeys):
     """Add a relation. ``fields`` are the relation's own fields: values that belong
     to one link, such as a person's title at a company. They are set when the
-    relation is added; no migration op changes them later. None of them may be
-    ``required`` or declare a format."""
+    relation is added; no migration op changes them later. None of them may
+    declare a format."""
 
     _omitted_while_unset = {"fields": None}
 
