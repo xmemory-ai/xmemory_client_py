@@ -11,9 +11,12 @@ Docs: a relation's own fields are set by text writes too.
 - The README's "Fields on a relation" says text writes set a relation's own
   fields too, and that such a field may be `required`; `AddRelation`'s docstring
   no longer says none of its `fields` may be `required`.
-- It also says a number written with a percent, per mille or per ten thousand
-  sign is not read into a link's number field, so that value goes in a relation
-  mutation.
+- It also says that from text a link's number field takes only a number the
+  text writes in digits, so a number with a percent, per mille or per ten
+  thousand sign, a scale word, spaced digit groups, words, or a value a
+  description computes goes in a relation mutation; and that a declared default
+  does not give a new link a required field's value. The error-handling section
+  scopes taking a default to an object's field.
 
 ## 2.0.0
 

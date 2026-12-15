@@ -671,9 +671,10 @@ A write is refused with a `rejection` when a record it names leaves out part of
 its key, a record it creates has no usable value for a required field (neither
 its own nor the field's declared default), or a change in it would clear a
 required field. A null, or a blank that is not one of the field's allowed
-values, is no value: to take a field's default, leave the field out, since a
-create that sends a null or such a blank for a required field is refused even
-when the field has a default. Nothing of it is stored. Only a
+values, is no value: to take an object field's default, leave the field out,
+since a create that sends a null or such a blank for a required field is refused
+even when the field has a default; a link's required field takes no default.
+Nothing of it is stored. Only a
 bulk update in a text write that would clear a required field is declined on its
 own and reported, while the rest of the write goes on. In a drop-mode scoped
 write, a record its scope does not name is left out instead; the rest of the
@@ -846,9 +847,11 @@ relations:
 ```
 
 - A relation's field may be `required`: a write that creates a link without its
-  value, or clears it, is refused whole. It takes no `merge` or `format`, and it
-  cannot share a name with one of the relation's roles or with a name the server
-  reserves. A schema that breaks this is refused: an `XmemoryAPIError` with
+  value, or clears it, is refused whole. A declared default does not give a new
+  link that value, so every new link must state it. A relation's field takes no
+  `merge` or `format`, and it cannot share a name with one of the relation's
+  roles or with a name the server reserves. A schema that breaks this is
+  refused: an `XmemoryAPIError` with
   status 422, code `INVALID_INPUT` and
   `details["error_code"] == "xmd_relation_field_invalid"` (a field that is not
   well formed gets its own validation error instead).
@@ -860,9 +863,11 @@ relations:
   link by every endpoint and sets them (see the structured write example above).
   A key over the relation's roles, as above, keeps the same two records to one
   link, so an `update` by their endpoints never finds more than one.
-- A number written with a percent, per mille or per ten thousand sign, such as
-  `15%`, is not read into a link's number field, which declares no `format`:
-  send that value in a relation mutation.
+- From text, a link's number field takes only a number the text writes in
+  digits, such as `3000000` or `3,000,000`: a number with a percent, per mille
+  or per ten thousand sign (`15%`), a scale word (`3 million`), digits in spaced
+  groups (`1 500`), a number in words, or a value a description computes is not
+  read into it, so send that value in a relation mutation.
 
 ### Mergeable text fields
 
