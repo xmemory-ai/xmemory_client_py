@@ -2,6 +2,16 @@
 
 All notable changes to `xmemory-ai` are documented here.
 
+## 2.0.1
+
+Docs: a relation's own fields are set by text writes too.
+
+### Changed
+
+- The README's "Fields on a relation" says text writes set a relation's own
+  fields too, and that such a field may be `required`; `AddRelation`'s docstring
+  no longer says none of its `fields` may be `required`.
+
 ## 2.0.0
 
 Every key field required: the notes a schema change gets, and the schema refused
