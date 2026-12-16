@@ -932,8 +932,9 @@ class ObjectDelete(OmitsUnsetKeys):
 class RelationCreate(BaseModel):
     """Create a link between the ``endpoints``, with the relation's own-field ``values``.
     On a relation with a key that names its own fields, ``values`` gives each
-    of them, and a create of a key that a link between the same records already
-    holds is refused: update that link instead."""
+    own field that any of its keys names, and a create of a key that a link
+    between the same records already holds is refused: update that link
+    instead."""
 
     endpoints: list[RelationEndpoint] = []
     values: dict[str, Any] = {}
@@ -942,11 +943,11 @@ class RelationCreate(BaseModel):
 class RelationUpdate(BaseModel):
     """Update a relation's own fields on one link, named by its ``endpoints``
     (one per relation role); endpoints that match several links are refused.
-    On a relation with a key that names its own fields, ``key`` holds the
-    link's values of those fields, beside every endpoint, to name one of the
-    links between the same records; a key field in ``values`` changes that
-    link's key. A ``None`` value in ``values`` clears that field, never a
-    key field."""
+    On a relation with a key that names its own fields, ``key`` holds the link's
+    value of each own field that any of its keys names, beside every endpoint,
+    to name one of the links between the same records; a key field in ``values``
+    changes that link's key. A ``None`` value in ``values`` clears that field,
+    never a key field."""
 
     key: dict[str, Any] = {}
     endpoints: list[RelationEndpoint] = []
@@ -955,9 +956,10 @@ class RelationUpdate(BaseModel):
 
 class RelationDelete(BaseModel):
     """Delete the links matched by ``endpoints`` (a subset is allowed), or, on a
-    relation with a key that names its own fields, the one link that every
-    endpoint and its values of those fields in ``key`` name. Deleting more than
-    one matched link requires ``allow_bulk_delete=True``."""
+    relation with a key that names its own fields, the one link named by every
+    endpoint and, in ``key``, its value of each own field that any of its keys
+    names. Deleting more than one matched link requires
+    ``allow_bulk_delete=True``."""
 
     key: dict[str, Any] = {}
     endpoints: list[RelationEndpoint] = []
