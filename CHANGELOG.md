@@ -2,6 +2,15 @@
 
 All notable changes to `xmemory-ai` are documented here.
 
+## 2.0.2
+
+### Changed
+
+- Docs: the `RelationCreate`, `RelationUpdate` and `RelationDelete` docstrings
+  and the README say how `key` names one of several links between the same
+  records on a relation with a key that names its own fields, and that a
+  `create` of a key such a link already holds is refused.
+
 ## 2.0.1
 
 Docs: a relation's own fields are set by text writes too.
