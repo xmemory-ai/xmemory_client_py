@@ -863,10 +863,11 @@ relations:
   link by every endpoint and sets them (see the structured write example above).
   A key over the relation's roles, as above, keeps the same two records to one
   link, so an `update` by their endpoints never finds more than one. A key that
-  also names some of the relation's fields lets the same records share several
-  links, one per value of those fields: a `RelationUpdate` or `RelationDelete`
-  names one by every endpoint and its values of those fields in `key`, and a
-  `create` of a key that a link between them already holds is refused.
+  names some of the relation's fields too, declared in place of that one, lets
+  the same records share several links, one per value of those fields: a
+  `RelationUpdate` or `RelationDelete` names one by every endpoint and, in
+  `key`, its value of each relation field that any of the relation's keys names,
+  and a `create` of a key that a link between them already holds is refused.
 - From text, a link's number field takes only a number the text writes in
   digits, such as `3000000` or `3,000,000`: a number with a percent, per mille
   or per ten thousand sign (`15%`), a scale word (`3 million`), digits in spaced
