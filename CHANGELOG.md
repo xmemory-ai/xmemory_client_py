@@ -14,11 +14,11 @@ A write can say when and where its text was written.
   only when given and not empty; a `datetime` sends its day. The locale and the
   zone fill in only what the schema leaves open in the values the write gives
   to fields that declare a matching `format`, never a stored one: a zone the
-  value states, the field's format, its description and the schema's own
-  locale or zone come first. A write naming none of the three sends what it
-  sent before. A refused locale or zone raises
-  `WriteRejectedError` with status 422. The README's "When and where the text
-  was written" says what each one reads.
+  value states, the field's format and the schema's own locale or zone come
+  first, as does a field's description for an all-digit date's order only. A
+  write naming none of the three sends what it sent before. A refused locale or
+  zone raises `WriteRejectedError` with status 422. The README's "When and
+  where the text was written" says what each one reads.
 
 ### Changed
 
