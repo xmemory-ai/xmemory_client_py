@@ -221,15 +221,18 @@ class InstanceAPI:
         ``datetime.date`` (a ``datetime`` sends its day) or a ``YYYY-MM-DD``
         string, is the day the text was written: a date the text
         gives without a year, or counts from when it was written ("tomorrow",
-        "next week"), is resolved from it, unless the text states its own date.
-        Left out, the write is dated by the day it arrives in ``timezone``, else
-        in UTC. ``locale``, a BCP 47 tag such as ``"en-GB"`` or ``"de-DE"`` in any
+        "next week"), is resolved from it, unless the text states its own date;
+        it reads a text write only, as structured mutations give their dates in
+        full. Left out, a text write is dated by the day it arrives in
+        ``timezone``, else in UTC. ``locale``, a BCP 47 tag such as ``"en-GB"`` or ``"de-DE"`` in any
         case, reads the values this write gives to a field that declares a
         ``format``, ahead of that field's or the schema's locale: an all-digit
         date's order (``03/04/2026``) on a ``date`` or ``datetime`` format, the
         decimal mark on a ``number`` format, and the country of a phone number
         written without one on a ``phone`` format; a field that declares the date
-        order its description writes (``DD/MM/YYYY``) keeps that order.
+        order its description writes (``DD/MM/YYYY``) keeps that order, and a
+        field whose description writes an order it does not declare keeps, as
+        written, an all-digit date the locale reads in another order.
         ``timezone``, an IANA name such as ``"Europe/Paris"``, reads the dates
         and times this write gives that state no zone to a field with a
         ``datetime`` or ``time`` format, ahead of that field's or the schema's
@@ -620,15 +623,18 @@ class AsyncInstanceAPI:
         ``datetime.date`` (a ``datetime`` sends its day) or a ``YYYY-MM-DD``
         string, is the day the text was written: a date the text
         gives without a year, or counts from when it was written ("tomorrow",
-        "next week"), is resolved from it, unless the text states its own date.
-        Left out, the write is dated by the day it arrives in ``timezone``, else
-        in UTC. ``locale``, a BCP 47 tag such as ``"en-GB"`` or ``"de-DE"`` in any
+        "next week"), is resolved from it, unless the text states its own date;
+        it reads a text write only, as structured mutations give their dates in
+        full. Left out, a text write is dated by the day it arrives in
+        ``timezone``, else in UTC. ``locale``, a BCP 47 tag such as ``"en-GB"`` or ``"de-DE"`` in any
         case, reads the values this write gives to a field that declares a
         ``format``, ahead of that field's or the schema's locale: an all-digit
         date's order (``03/04/2026``) on a ``date`` or ``datetime`` format, the
         decimal mark on a ``number`` format, and the country of a phone number
         written without one on a ``phone`` format; a field that declares the date
-        order its description writes (``DD/MM/YYYY``) keeps that order.
+        order its description writes (``DD/MM/YYYY``) keeps that order, and a
+        field whose description writes an order it does not declare keeps, as
+        written, an all-digit date the locale reads in another order.
         ``timezone``, an IANA name such as ``"Europe/Paris"``, reads the dates
         and times this write gives that state no zone to a field with a
         ``datetime`` or ``time`` format, ahead of that field's or the schema's

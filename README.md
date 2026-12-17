@@ -613,7 +613,8 @@ entry with that relation's `name`, empty `endpoints` and `fields`,
 `write` and `write_async`, and their async twins, take three keyword arguments
 that say when and where the text was written. Each is sent only when given and
 not empty, and a write naming none of them runs as before. Below, the field that
-holds the contract's start declares a `datetime` format:
+holds the contract's start declares a `datetime` format, and its description
+writes no date order of its own:
 
 ```python
 from datetime import date
@@ -629,15 +630,18 @@ inst.write(
 - `reference_date`, a `datetime.date` (a `datetime` sends its day) or a
   `YYYY-MM-DD` string, is the day the text was written. A date the text gives
   without a year, or counts from when it was written ("tomorrow", "next week"),
-  is resolved from it, unless the text states its own date. Left out, the write
-  is dated by the day it arrives in `timezone`, else in UTC.
+  is resolved from it, unless the text states its own date. It reads a text
+  write only: structured mutations give their dates in full. Left out, a text
+  write is dated by the day it arrives in `timezone`, else in UTC.
 - `locale`, a BCP 47 tag such as `"en-GB"`, `"en-US"` or `"de-DE"`, in any case,
   reads the values this write gives to a field that declares a `format`, ahead
   of that field's or the schema's locale: an all-digit date's order on a `date`
   or `datetime` format (`03/04/2026` is 3 April in `en-GB` and March 4 in
   `en-US`), the decimal mark on a `number` format, and the country of a phone
   number written without one on a `phone` format. A field that declares the
-  date order its description writes (`DD/MM/YYYY`) keeps that order.
+  date order its description writes (`DD/MM/YYYY`) keeps that order. A field
+  whose description writes an order it does not declare keeps, as written, an
+  all-digit date the locale reads in another order.
 - `timezone`, an IANA name such as `"Europe/Paris"`, reads the dates and times
   this write gives that state no zone to a field with a `datetime` or `time`
   format, ahead of that field's or the schema's zone.

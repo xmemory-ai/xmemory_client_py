@@ -37,7 +37,7 @@ MUTATION: dict[str, Any] = {"object_mutation": {"object_type": "person", "create
 # The body a text write sends, and a structured one; the undocumented argument's field stays null unless it is given.
 TEXT_BODY = {"text": TEXT, "use_diff_engine": None}
 STRUCTURED_BODY = {"text": "", "use_diff_engine": None, "structured_mutations": [MUTATION]}
-# When and where, given as a date object; given as a string, the day differs, so neither form can stand in for the other.
+# When and where, given as a date object; given as a string, the day differs, so neither form stands in for the other.
 GIVEN = {"reference_date": "2026-03-01", "locale": "en-GB", "timezone": "Europe/London"}
 GIVEN_AS_A_STRING = {**GIVEN, "reference_date": "2026-02-14"}
 # 23:30 at UTC-5 is already the next day in UTC: the write sends the day where it was written.
