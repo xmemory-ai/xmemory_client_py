@@ -170,8 +170,8 @@ def test_each_sync_write_sends_when_and_where_the_text_was_written_only_when_giv
             assert _sent(routes, path) == {**TEXT_BODY, "locale": "de-DE"}
             write(TEXT, timezone="Europe/Paris")
             assert _sent(routes, path) == {**TEXT_BODY, "timezone": "Europe/Paris"}
-            write(TEXT, reference_date=datetime(2026, 3, 1, 23, 30))
-            assert _sent(routes, path) == {**TEXT_BODY, "reference_date": "2026-03-01"}
+            write(TEXT, reference_date=datetime(2026, 3, 2, 23, 30))
+            assert _sent(routes, path) == {**TEXT_BODY, "reference_date": "2026-03-02"}
             write(TEXT, reference_date=LATE_EVENING_AT_UTC_MINUS_5)
             assert _sent(routes, path) == {**TEXT_BODY, "reference_date": "2026-03-01"}
             write(TEXT, reference_date="", locale="", timezone="")
@@ -192,8 +192,8 @@ async def test_each_async_write_sends_when_and_where_the_text_was_written_only_w
             assert _sent(routes, path) == {**TEXT_BODY, "locale": "de-DE"}
             await write(TEXT, timezone="Europe/Paris")
             assert _sent(routes, path) == {**TEXT_BODY, "timezone": "Europe/Paris"}
-            await write(TEXT, reference_date=datetime(2026, 3, 1, 23, 30))
-            assert _sent(routes, path) == {**TEXT_BODY, "reference_date": "2026-03-01"}
+            await write(TEXT, reference_date=datetime(2026, 3, 2, 23, 30))
+            assert _sent(routes, path) == {**TEXT_BODY, "reference_date": "2026-03-02"}
             await write(TEXT, reference_date=LATE_EVENING_AT_UTC_MINUS_5)
             assert _sent(routes, path) == {**TEXT_BODY, "reference_date": "2026-03-01"}
             await write(TEXT, reference_date="", locale="", timezone="")

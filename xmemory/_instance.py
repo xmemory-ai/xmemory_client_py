@@ -82,8 +82,8 @@ def _build_write_request(
 
 
 def _iso_day(reference_date: date | str | None) -> str | None:
-    """``reference_date`` as the server takes it: a ``date`` as ``YYYY-MM-DD``, a ``datetime`` as its day (its time
-    would be refused), anything else as given."""
+    """``reference_date`` as the server takes it: a ``date`` as ``YYYY-MM-DD``, a ``datetime`` as its own calendar
+    day, anything else as given."""
     if isinstance(reference_date, datetime):
         return reference_date.date().isoformat()
     if isinstance(reference_date, date):
