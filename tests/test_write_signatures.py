@@ -3,13 +3,16 @@
 Every call shape the write methods took with their documented arguments still type-checks (pyright reads this file)
 and sends the body a call without the ignored ``extraction_logic`` sends; a write given the undocumented argument still
 sends it.
-Each write method is still taken where a callback typed to take both documented forms is asked for."""
+Each write method is still taken where a callback typed to take both documented forms is asked for.
+A write sends ``reference_date``, ``locale`` and ``timezone`` only when given and not empty, a ``date`` as ``YYYY-MM-DD``
+and a ``datetime`` as its day."""
 
 import inspect
 import json
 import sys
 import typing
 import uuid
+from datetime import date, datetime
 from typing import Any, Protocol
 
 import httpx
@@ -146,6 +149,42 @@ async def test_a_write_given_the_undocumented_argument_still_sends_it(routes, pa
         assert _sent(routes, path) == {**TEXT_BODY, "use_diff_engine": False}
         await write_async(structured_mutations=[MUTATION], diff_engine=True)
         assert _sent(routes, path) == {**STRUCTURED_BODY, "use_diff_engine": True}
+
+
+def test_each_sync_write_sends_when_and_where_the_text_was_written_only_when_given(routes):
+    given = {"reference_date": "2026-03-01", "locale": "en-GB", "timezone": "Europe/London"}
+    with XmemoryClient(url=BASE_URL, api_key="test-api-key") as client:
+        instance = client.instance(INSTANCE_ID)
+        for path, write in (("write", instance.write), ("write_async", instance.write_async)):
+            write(TEXT, reference_date=date(2026, 3, 1), locale="en-GB", timezone="Europe/London")
+            assert _sent(routes, path) == {**TEXT_BODY, **given}
+            write(
+                structured_mutations=[MUTATION], reference_date="2026-03-01", locale="en-GB", timezone="Europe/London"
+            )
+            assert _sent(routes, path) == {**STRUCTURED_BODY, **given}
+            write(TEXT, locale="de-DE")
+            assert _sent(routes, path) == {**TEXT_BODY, "locale": "de-DE"}
+            write(TEXT, timezone="Europe/Paris")
+            assert _sent(routes, path) == {**TEXT_BODY, "timezone": "Europe/Paris"}
+            write(TEXT, reference_date=datetime(2026, 3, 1, 23, 30))
+            assert _sent(routes, path) == {**TEXT_BODY, "reference_date": "2026-03-01"}
+            write(TEXT, reference_date="", locale="", timezone="")
+            assert _sent(routes, path) == TEXT_BODY
+
+
+async def test_each_async_write_sends_when_and_where_the_text_was_written_only_when_given(routes):
+    given = {"reference_date": "2026-03-01", "locale": "en-GB", "timezone": "Europe/London"}
+    async with AsyncXmemoryClient(url=BASE_URL, api_key="test-api-key") as client:
+        instance = client.instance(INSTANCE_ID)
+        for path, write in (("write", instance.write), ("write_async", instance.write_async)):
+            await write(TEXT, reference_date=date(2026, 3, 1), locale="en-GB", timezone="Europe/London")
+            assert _sent(routes, path) == {**TEXT_BODY, **given}
+            await write(TEXT, reference_date="2026-03-01")
+            assert _sent(routes, path) == {**TEXT_BODY, "reference_date": "2026-03-01"}
+            await write(TEXT, reference_date=datetime(2026, 3, 1, 23, 30))
+            assert _sent(routes, path) == {**TEXT_BODY, "reference_date": "2026-03-01"}
+            await write(TEXT, reference_date="", locale="", timezone="")
+            assert _sent(routes, path) == TEXT_BODY
 
 
 @pytest.mark.parametrize(

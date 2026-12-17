@@ -1039,16 +1039,18 @@ class _WriteRequest(BaseModel):
     use_diff_engine: bool | None = None
     structured_mutations: list[dict[str, Any]] | None = None
     scope: WriteScope | None = None
+    reference_date: str | None = None
+    locale: str | None = None
+    timezone: str | None = None
 
     @model_serializer(mode="wrap")
     def _omit_unset_optional_fields(self, handler: Any) -> dict[str, Any]:
         # Omit these keys entirely when unset: older servers reject unknown
         # request fields, so plain text writes must stay byte-identical.
         data = handler(self)
-        if self.structured_mutations is None:
-            data.pop("structured_mutations", None)
-        if self.scope is None:
-            data.pop("scope", None)
+        for key in ("structured_mutations", "scope", "reference_date", "locale", "timezone"):
+            if getattr(self, key) is None:
+                data.pop(key, None)
         return data
 
 

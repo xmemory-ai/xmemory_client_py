@@ -2,6 +2,27 @@
 
 All notable changes to `xmemory-ai` are documented here.
 
+## 2.1.0
+
+A write can say when and where its text was written.
+
+### Added
+
+- `write` and `write_async`, and their async twins, take `reference_date` (a
+  `datetime.date` or a `YYYY-MM-DD` string), `locale` (a BCP 47 tag such as
+  `"en-GB"`) and `timezone` (an IANA name such as `"Europe/Paris"`), each sent
+  only when given and not empty; a `datetime` sends its day. The locale and the
+  zone read the values the write gives, never a stored one; a write naming none
+  of them sends what it sent before. A refused locale or zone raises
+  `WriteRejectedError` with status 422. The README's "When and where the text
+  was written" says what each one reads.
+
+### Changed
+
+- The README's "Fields on a relation" and `AddRelation`'s docstring say a
+  relation's own field may declare a `number` format, read from text as on an
+  object's field, such as a percent on a declared `percent` scale.
+
 ## 2.0.2
 
 ### Changed

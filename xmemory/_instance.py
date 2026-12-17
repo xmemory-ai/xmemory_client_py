@@ -1,5 +1,6 @@
 import threading
 import time
+from datetime import date, datetime
 from typing import Any, overload
 
 from pydantic import BaseModel
@@ -50,8 +51,14 @@ def _build_write_request(
     extraction_logic: ExtractionLogic | None,
     diff_engine: bool | None,
     scope: WriteScope | None,
+    reference_date: date | str | None = None,
+    locale: str | None = None,
+    timezone: str | None = None,
 ) -> _WriteRequest:
-    """Validate the text/structured_mutations exclusivity and build the request body."""
+    """Validate the text/structured_mutations exclusivity and build the request body.
+
+    ``reference_date``, ``locale`` and ``timezone`` are sent only when given and not empty; a ``date`` goes as
+    ``YYYY-MM-DD``, and a ``datetime`` as its day."""
     _warn_if_extraction_logic(extraction_logic)
     if bool(text) == (structured_mutations is not None):
         raise ValueError("Provide exactly one of 'text' or 'structured_mutations'.")
@@ -68,7 +75,20 @@ def _build_write_request(
             m.model_dump() if isinstance(m, BaseModel) else m for m in structured_mutations
         ],
         scope=scope,
+        reference_date=_iso_day(reference_date) or None,
+        locale=locale or None,
+        timezone=timezone or None,
     )
+
+
+def _iso_day(reference_date: date | str | None) -> str | None:
+    """``reference_date`` as the server takes it: a ``date`` as ``YYYY-MM-DD``, a ``datetime`` as its day (its time
+    would be refused), anything else as given."""
+    if isinstance(reference_date, datetime):
+        return reference_date.date().isoformat()
+    if isinstance(reference_date, date):
+        return reference_date.isoformat()
+    return reference_date
 
 
 class InstanceAPI:
@@ -148,6 +168,9 @@ class InstanceAPI:
         structured_mutations: list[WriteMutation | dict[str, Any]],
         extraction_logic: ExtractionLogic | None = None,
         scope: WriteScope | None = None,
+        reference_date: date | str | None = None,
+        locale: str | None = None,
+        timezone: str | None = None,
         timeout: float | None = None,
     ) -> WriteResult: ...
 
@@ -159,6 +182,9 @@ class InstanceAPI:
         structured_mutations: list[WriteMutation | dict[str, Any]] | None = None,
         extraction_logic: ExtractionLogic | None = None,
         scope: WriteScope | None = None,
+        reference_date: date | str | None = None,
+        locale: str | None = None,
+        timezone: str | None = None,
         timeout: float | None = None,
     ) -> WriteResult: ...
 
@@ -170,6 +196,9 @@ class InstanceAPI:
         extraction_logic: ExtractionLogic | None = None,
         diff_engine: bool | None = None,
         scope: WriteScope | None = None,
+        reference_date: date | str | None = None,
+        locale: str | None = None,
+        timezone: str | None = None,
         timeout: float | None = None,
     ) -> WriteResult:
         """Write to this instance: extract from free text, or apply structured mutations.
@@ -185,6 +214,27 @@ class InstanceAPI:
         a ``None`` value in a mutation's ``values`` clears that field.
 
         ``extraction_logic`` is accepted and ignored, with a deprecation notice; leave it out.
+
+        ``reference_date``, ``locale`` and ``timezone`` say when and where the
+        text was written; each is sent only when given and not empty, and a
+        write naming none of them runs as before. ``reference_date``, a
+        ``datetime.date`` (a ``datetime`` sends its day) or a ``YYYY-MM-DD``
+        string, is the day the text was written: a date the text
+        gives without a year, or counts from when it was written ("tomorrow",
+        "next week"), is resolved from it, unless the text states its own date.
+        Left out, the write is dated by the day it arrives in ``timezone``, else
+        in UTC. ``locale``, a BCP 47 tag such as ``"en-GB"`` or ``"de-DE"`` in any
+        case, reads the values this write gives ahead of a field's or the
+        schema's locale: an all-digit date's order (``03/04/2026``), the decimal
+        mark, and the country of a phone number written without one; a field
+        that declares the date order its description writes (``DD/MM/YYYY``)
+        keeps that order. ``timezone``, an IANA name such as ``"Europe/Paris"``,
+        reads the dates and times this write gives that state no zone, ahead of
+        a field's or the schema's zone. Values already stored are never read in
+        either. A bare language such as ``"en"``, a tag the server does not
+        accept, or an unknown or wrongly cased zone name is refused before
+        anything is written: the call raises `WriteRejectedError` with ``status``
+        422, and a refused locale's message lists the accepted tags.
 
         A ``str`` field whose schema declares a ``merge`` takes a text write's
         value merged into the text already stored, instead of replacing it.
@@ -229,7 +279,9 @@ class InstanceAPI:
         """
         return self._t.request_one(
             "POST", f"/instances/{self._id}/write", WriteResult,
-            body=_build_write_request(text, structured_mutations, extraction_logic, diff_engine, scope),
+            body=_build_write_request(
+                text, structured_mutations, extraction_logic, diff_engine, scope, reference_date, locale, timezone
+            ),
             timeout=timeout,
             write=True,
         )
@@ -242,6 +294,9 @@ class InstanceAPI:
         structured_mutations: list[WriteMutation | dict[str, Any]],
         extraction_logic: ExtractionLogic | None = None,
         scope: WriteScope | None = None,
+        reference_date: date | str | None = None,
+        locale: str | None = None,
+        timezone: str | None = None,
         timeout: float | None = None,
     ) -> AsyncWriteResult: ...
 
@@ -253,6 +308,9 @@ class InstanceAPI:
         structured_mutations: list[WriteMutation | dict[str, Any]] | None = None,
         extraction_logic: ExtractionLogic | None = None,
         scope: WriteScope | None = None,
+        reference_date: date | str | None = None,
+        locale: str | None = None,
+        timezone: str | None = None,
         timeout: float | None = None,
     ) -> AsyncWriteResult: ...
 
@@ -264,12 +322,17 @@ class InstanceAPI:
         extraction_logic: ExtractionLogic | None = None,
         diff_engine: bool | None = None,
         scope: WriteScope | None = None,
+        reference_date: date | str | None = None,
+        locale: str | None = None,
+        timezone: str | None = None,
         timeout: float | None = None,
     ) -> AsyncWriteResult:
         """Submit a write job and return immediately with a write_id for polling.
 
         Accepts the same ``text`` / ``structured_mutations`` dual input as
-        `write` (exactly one of the two), and the same ``scope``. Under the
+        `write` (exactly one of the two), and the same ``scope``,
+        ``reference_date``, ``locale`` and ``timezone``; a refused locale or zone
+        raises before there is a write to poll. Under the
         default ``"reject"`` mode a scope violation is reported by `write_status`
         as a failed write; under ``"drop"`` the write completes and
         `write_status` carries what it skipped on ``changes``.
@@ -282,7 +345,9 @@ class InstanceAPI:
         """
         return self._t.request_one(
             "POST", f"/instances/{self._id}/write_async", AsyncWriteResult,
-            body=_build_write_request(text, structured_mutations, extraction_logic, diff_engine, scope),
+            body=_build_write_request(
+                text, structured_mutations, extraction_logic, diff_engine, scope, reference_date, locale, timezone
+            ),
             timeout=timeout,
             write=True,
         )
@@ -499,6 +564,9 @@ class AsyncInstanceAPI:
         structured_mutations: list[WriteMutation | dict[str, Any]],
         extraction_logic: ExtractionLogic | None = None,
         scope: WriteScope | None = None,
+        reference_date: date | str | None = None,
+        locale: str | None = None,
+        timezone: str | None = None,
         timeout: float | None = None,
     ) -> WriteResult: ...
 
@@ -510,6 +578,9 @@ class AsyncInstanceAPI:
         structured_mutations: list[WriteMutation | dict[str, Any]] | None = None,
         extraction_logic: ExtractionLogic | None = None,
         scope: WriteScope | None = None,
+        reference_date: date | str | None = None,
+        locale: str | None = None,
+        timezone: str | None = None,
         timeout: float | None = None,
     ) -> WriteResult: ...
 
@@ -521,6 +592,9 @@ class AsyncInstanceAPI:
         extraction_logic: ExtractionLogic | None = None,
         diff_engine: bool | None = None,
         scope: WriteScope | None = None,
+        reference_date: date | str | None = None,
+        locale: str | None = None,
+        timezone: str | None = None,
         timeout: float | None = None,
     ) -> WriteResult:
         """Write to this instance: extract from free text, or apply structured mutations.
@@ -536,6 +610,27 @@ class AsyncInstanceAPI:
         a ``None`` value in a mutation's ``values`` clears that field.
 
         ``extraction_logic`` is accepted and ignored, with a deprecation notice; leave it out.
+
+        ``reference_date``, ``locale`` and ``timezone`` say when and where the
+        text was written; each is sent only when given and not empty, and a
+        write naming none of them runs as before. ``reference_date``, a
+        ``datetime.date`` (a ``datetime`` sends its day) or a ``YYYY-MM-DD``
+        string, is the day the text was written: a date the text
+        gives without a year, or counts from when it was written ("tomorrow",
+        "next week"), is resolved from it, unless the text states its own date.
+        Left out, the write is dated by the day it arrives in ``timezone``, else
+        in UTC. ``locale``, a BCP 47 tag such as ``"en-GB"`` or ``"de-DE"`` in any
+        case, reads the values this write gives ahead of a field's or the
+        schema's locale: an all-digit date's order (``03/04/2026``), the decimal
+        mark, and the country of a phone number written without one; a field
+        that declares the date order its description writes (``DD/MM/YYYY``)
+        keeps that order. ``timezone``, an IANA name such as ``"Europe/Paris"``,
+        reads the dates and times this write gives that state no zone, ahead of
+        a field's or the schema's zone. Values already stored are never read in
+        either. A bare language such as ``"en"``, a tag the server does not
+        accept, or an unknown or wrongly cased zone name is refused before
+        anything is written: the call raises `WriteRejectedError` with ``status``
+        422, and a refused locale's message lists the accepted tags.
 
         A ``str`` field whose schema declares a ``merge`` takes a text write's
         value merged into the text already stored, instead of replacing it.
@@ -580,7 +675,9 @@ class AsyncInstanceAPI:
         """
         return await self._t.request_one(
             "POST", f"/instances/{self._id}/write", WriteResult,
-            body=_build_write_request(text, structured_mutations, extraction_logic, diff_engine, scope),
+            body=_build_write_request(
+                text, structured_mutations, extraction_logic, diff_engine, scope, reference_date, locale, timezone
+            ),
             timeout=timeout,
             write=True,
         )
@@ -593,6 +690,9 @@ class AsyncInstanceAPI:
         structured_mutations: list[WriteMutation | dict[str, Any]],
         extraction_logic: ExtractionLogic | None = None,
         scope: WriteScope | None = None,
+        reference_date: date | str | None = None,
+        locale: str | None = None,
+        timezone: str | None = None,
         timeout: float | None = None,
     ) -> AsyncWriteResult: ...
 
@@ -604,6 +704,9 @@ class AsyncInstanceAPI:
         structured_mutations: list[WriteMutation | dict[str, Any]] | None = None,
         extraction_logic: ExtractionLogic | None = None,
         scope: WriteScope | None = None,
+        reference_date: date | str | None = None,
+        locale: str | None = None,
+        timezone: str | None = None,
         timeout: float | None = None,
     ) -> AsyncWriteResult: ...
 
@@ -615,12 +718,17 @@ class AsyncInstanceAPI:
         extraction_logic: ExtractionLogic | None = None,
         diff_engine: bool | None = None,
         scope: WriteScope | None = None,
+        reference_date: date | str | None = None,
+        locale: str | None = None,
+        timezone: str | None = None,
         timeout: float | None = None,
     ) -> AsyncWriteResult:
         """Submit a write job and return immediately with a write_id for polling.
 
         Accepts the same ``text`` / ``structured_mutations`` dual input as
-        `write` (exactly one of the two), and the same ``scope``. Under the
+        `write` (exactly one of the two), and the same ``scope``,
+        ``reference_date``, ``locale`` and ``timezone``; a refused locale or zone
+        raises before there is a write to poll. Under the
         default ``"reject"`` mode a scope violation is reported by `write_status`
         as a failed write; under ``"drop"`` the write completes and
         `write_status` carries what it skipped on ``changes``.
@@ -633,7 +741,9 @@ class AsyncInstanceAPI:
         """
         return await self._t.request_one(
             "POST", f"/instances/{self._id}/write_async", AsyncWriteResult,
-            body=_build_write_request(text, structured_mutations, extraction_logic, diff_engine, scope),
+            body=_build_write_request(
+                text, structured_mutations, extraction_logic, diff_engine, scope, reference_date, locale, timezone
+            ),
             timeout=timeout,
             write=True,
         )
