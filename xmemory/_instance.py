@@ -225,18 +225,19 @@ class InstanceAPI:
         it reads a text write only, as structured mutations give their dates in
         full. Left out, a text write is dated by the day it arrives in
         ``timezone``, else in UTC. ``locale``, a BCP 47 tag such as ``"en-GB"`` or ``"de-DE"`` in any
-        case, reads the values this write gives to a field that declares a
-        ``format``, ahead of that field's or the schema's locale: an all-digit
-        date's order (``03/04/2026``) on a ``date`` or ``datetime`` format, the
-        decimal mark on a ``number`` format, and the country of a phone number
-        written without one on a ``phone`` format; a field that declares the date
-        order its description writes (``DD/MM/YYYY``) keeps that order, and a
-        field whose description writes an order it does not declare keeps, as
-        written, an all-digit date the locale reads in another order.
-        ``timezone``, an IANA name such as ``"Europe/Paris"``, reads the dates
-        and times this write gives that state no zone to a field with a
-        ``datetime`` or ``time`` format, ahead of that field's or the schema's
-        zone. A field that declares no ``format`` reads its values as before, and
+        case, fills in what the schema leaves open in the values this write
+        gives to a field that declares a ``format``: an all-digit date's order
+        (``03/04/2026``) on a ``date`` or ``datetime`` format, the decimal mark
+        on a ``number`` format, and the country of a phone number written
+        without one on a ``phone`` format. The field's own format decides first,
+        then what its description writes (a date order such as
+        ``DD/MM/YYYY``), then the schema's locale; the write's locale settles
+        only what none of them says. ``timezone``, an IANA name such as
+        ``"Europe/Paris"``, is the zone of the dates and times this write gives
+        to a field with a ``datetime`` or ``time`` format, where neither the
+        value nor the schema states one: a zone or offset the value states
+        comes first, then the field's format, then its description, then the
+        schema's zone. A field that declares no ``format`` reads its values as before, and
         values already stored are never read in either. A bare language such as ``"en"``, a tag the server does not
         accept, or an unknown or wrongly cased zone name is refused before
         anything is written: the call raises `WriteRejectedError` with ``status``
@@ -627,18 +628,19 @@ class AsyncInstanceAPI:
         it reads a text write only, as structured mutations give their dates in
         full. Left out, a text write is dated by the day it arrives in
         ``timezone``, else in UTC. ``locale``, a BCP 47 tag such as ``"en-GB"`` or ``"de-DE"`` in any
-        case, reads the values this write gives to a field that declares a
-        ``format``, ahead of that field's or the schema's locale: an all-digit
-        date's order (``03/04/2026``) on a ``date`` or ``datetime`` format, the
-        decimal mark on a ``number`` format, and the country of a phone number
-        written without one on a ``phone`` format; a field that declares the date
-        order its description writes (``DD/MM/YYYY``) keeps that order, and a
-        field whose description writes an order it does not declare keeps, as
-        written, an all-digit date the locale reads in another order.
-        ``timezone``, an IANA name such as ``"Europe/Paris"``, reads the dates
-        and times this write gives that state no zone to a field with a
-        ``datetime`` or ``time`` format, ahead of that field's or the schema's
-        zone. A field that declares no ``format`` reads its values as before, and
+        case, fills in what the schema leaves open in the values this write
+        gives to a field that declares a ``format``: an all-digit date's order
+        (``03/04/2026``) on a ``date`` or ``datetime`` format, the decimal mark
+        on a ``number`` format, and the country of a phone number written
+        without one on a ``phone`` format. The field's own format decides first,
+        then what its description writes (a date order such as
+        ``DD/MM/YYYY``), then the schema's locale; the write's locale settles
+        only what none of them says. ``timezone``, an IANA name such as
+        ``"Europe/Paris"``, is the zone of the dates and times this write gives
+        to a field with a ``datetime`` or ``time`` format, where neither the
+        value nor the schema states one: a zone or offset the value states
+        comes first, then the field's format, then its description, then the
+        schema's zone. A field that declares no ``format`` reads its values as before, and
         values already stored are never read in either. A bare language such as ``"en"``, a tag the server does not
         accept, or an unknown or wrongly cased zone name is refused before
         anything is written: the call raises `WriteRejectedError` with ``status``
