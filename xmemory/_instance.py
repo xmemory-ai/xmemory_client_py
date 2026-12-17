@@ -224,14 +224,17 @@ class InstanceAPI:
         "next week"), is resolved from it, unless the text states its own date.
         Left out, the write is dated by the day it arrives in ``timezone``, else
         in UTC. ``locale``, a BCP 47 tag such as ``"en-GB"`` or ``"de-DE"`` in any
-        case, reads the values this write gives ahead of a field's or the
-        schema's locale: an all-digit date's order (``03/04/2026``), the decimal
-        mark, and the country of a phone number written without one; a field
-        that declares the date order its description writes (``DD/MM/YYYY``)
-        keeps that order. ``timezone``, an IANA name such as ``"Europe/Paris"``,
-        reads the dates and times this write gives that state no zone, ahead of
-        a field's or the schema's zone. Values already stored are never read in
-        either. A bare language such as ``"en"``, a tag the server does not
+        case, reads the values this write gives to a field that declares a
+        ``format``, ahead of that field's or the schema's locale: an all-digit
+        date's order (``03/04/2026``) on a ``date`` or ``datetime`` format, the
+        decimal mark on a ``number`` format, and the country of a phone number
+        written without one on a ``phone`` format; a field that declares the date
+        order its description writes (``DD/MM/YYYY``) keeps that order.
+        ``timezone``, an IANA name such as ``"Europe/Paris"``, reads the dates
+        and times this write gives that state no zone to a field with a
+        ``datetime`` or ``time`` format, ahead of that field's or the schema's
+        zone. A field that declares no ``format`` reads its values as before, and
+        values already stored are never read in either. A bare language such as ``"en"``, a tag the server does not
         accept, or an unknown or wrongly cased zone name is refused before
         anything is written: the call raises `WriteRejectedError` with ``status``
         422, and a refused locale's message lists the accepted tags.
@@ -620,14 +623,17 @@ class AsyncInstanceAPI:
         "next week"), is resolved from it, unless the text states its own date.
         Left out, the write is dated by the day it arrives in ``timezone``, else
         in UTC. ``locale``, a BCP 47 tag such as ``"en-GB"`` or ``"de-DE"`` in any
-        case, reads the values this write gives ahead of a field's or the
-        schema's locale: an all-digit date's order (``03/04/2026``), the decimal
-        mark, and the country of a phone number written without one; a field
-        that declares the date order its description writes (``DD/MM/YYYY``)
-        keeps that order. ``timezone``, an IANA name such as ``"Europe/Paris"``,
-        reads the dates and times this write gives that state no zone, ahead of
-        a field's or the schema's zone. Values already stored are never read in
-        either. A bare language such as ``"en"``, a tag the server does not
+        case, reads the values this write gives to a field that declares a
+        ``format``, ahead of that field's or the schema's locale: an all-digit
+        date's order (``03/04/2026``) on a ``date`` or ``datetime`` format, the
+        decimal mark on a ``number`` format, and the country of a phone number
+        written without one on a ``phone`` format; a field that declares the date
+        order its description writes (``DD/MM/YYYY``) keeps that order.
+        ``timezone``, an IANA name such as ``"Europe/Paris"``, reads the dates
+        and times this write gives that state no zone to a field with a
+        ``datetime`` or ``time`` format, ahead of that field's or the schema's
+        zone. A field that declares no ``format`` reads its values as before, and
+        values already stored are never read in either. A bare language such as ``"en"``, a tag the server does not
         accept, or an unknown or wrongly cased zone name is refused before
         anything is written: the call raises `WriteRejectedError` with ``status``
         422, and a refused locale's message lists the accepted tags.

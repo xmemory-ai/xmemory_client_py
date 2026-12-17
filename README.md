@@ -612,7 +612,8 @@ entry with that relation's `name`, empty `endpoints` and `fields`,
 
 `write` and `write_async`, and their async twins, take three keyword arguments
 that say when and where the text was written. Each is sent only when given and
-not empty, and a write naming none of them runs as before:
+not empty, and a write naming none of them runs as before. Below, the field that
+holds the contract's start declares a `datetime` format:
 
 ```python
 from datetime import date
@@ -631,15 +632,18 @@ inst.write(
   is resolved from it, unless the text states its own date. Left out, the write
   is dated by the day it arrives in `timezone`, else in UTC.
 - `locale`, a BCP 47 tag such as `"en-GB"`, `"en-US"` or `"de-DE"`, in any case,
-  reads the values this write gives, ahead of a field's or the schema's locale:
-  an all-digit date's order (`03/04/2026` is 3 April in `en-GB` and March 4 in
-  `en-US`), the decimal mark, and the country of a phone number written without
-  one. A field that declares the date order its description writes
-  (`DD/MM/YYYY`) keeps that order.
+  reads the values this write gives to a field that declares a `format`, ahead
+  of that field's or the schema's locale: an all-digit date's order on a `date`
+  or `datetime` format (`03/04/2026` is 3 April in `en-GB` and March 4 in
+  `en-US`), the decimal mark on a `number` format, and the country of a phone
+  number written without one on a `phone` format. A field that declares the
+  date order its description writes (`DD/MM/YYYY`) keeps that order.
 - `timezone`, an IANA name such as `"Europe/Paris"`, reads the dates and times
-  this write gives that state no zone, ahead of a field's or the schema's zone.
+  this write gives that state no zone to a field with a `datetime` or `time`
+  format, ahead of that field's or the schema's zone.
 
-Values already stored are never read in either. A bare language such as `"en"`,
+A field that declares no `format` reads the values it is given as before, and
+values already stored are never read in either. A bare language such as `"en"`,
 a tag the server does not accept, or an unknown or wrongly cased zone name is
 refused before anything is written: the call raises `WriteRejectedError` (see
 "A refused write") with status 422, and a refused locale's message lists the

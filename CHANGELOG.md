@@ -12,8 +12,9 @@ A write can say when and where its text was written.
   `datetime.date` or a `YYYY-MM-DD` string), `locale` (a BCP 47 tag such as
   `"en-GB"`) and `timezone` (an IANA name such as `"Europe/Paris"`), each sent
   only when given and not empty; a `datetime` sends its day. The locale and the
-  zone read the values the write gives, never a stored one; a write naming none
-  of them sends what it sent before. A refused locale or zone raises
+  zone read the values the write gives to fields that declare a matching
+  `format`, never a stored one; a write naming none of them sends what it sent
+  before. A refused locale or zone raises
   `WriteRejectedError` with status 422. The README's "When and where the text
   was written" says what each one reads.
 
