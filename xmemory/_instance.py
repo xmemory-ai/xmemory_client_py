@@ -230,11 +230,11 @@ class InstanceAPI:
         (``03/04/2026``) on a ``date`` or ``datetime`` format, the decimal mark
         on a ``number`` format, and the country of a phone number written
         without one on a ``phone`` format. The field's own format decides first,
-        then, for an all-digit date's order only, what its description writes
-        (such as ``DD/MM/YYYY``), then the schema's locale; the write's locale
-        settles only what none of them says. A description never sets the
-        decimal mark or a phone number's country. ``timezone``, an IANA name
-        such as ``"Europe/Paris"``, is the zone of the dates and times this
+        then, for an all-digit date's order only, what its description, or its
+        object's, writes (such as ``DD/MM/YYYY``), then the schema's locale; the
+        write's locale settles only what none of them says. A description never
+        sets the decimal mark or a phone number's country. ``timezone``, an IANA
+        name such as ``"Europe/Paris"``, is the zone of the dates and times this
         write gives to a field with a ``datetime`` or ``time`` format, where
         neither the value nor the schema states one: a zone or offset the value
         states comes first, then the field's format, then the schema's zone. A
@@ -634,11 +634,11 @@ class AsyncInstanceAPI:
         (``03/04/2026``) on a ``date`` or ``datetime`` format, the decimal mark
         on a ``number`` format, and the country of a phone number written
         without one on a ``phone`` format. The field's own format decides first,
-        then, for an all-digit date's order only, what its description writes
-        (such as ``DD/MM/YYYY``), then the schema's locale; the write's locale
-        settles only what none of them says. A description never sets the
-        decimal mark or a phone number's country. ``timezone``, an IANA name
-        such as ``"Europe/Paris"``, is the zone of the dates and times this
+        then, for an all-digit date's order only, what its description, or its
+        object's, writes (such as ``DD/MM/YYYY``), then the schema's locale; the
+        write's locale settles only what none of them says. A description never
+        sets the decimal mark or a phone number's country. ``timezone``, an IANA
+        name such as ``"Europe/Paris"``, is the zone of the dates and times this
         write gives to a field with a ``datetime`` or ``time`` format, where
         neither the value nor the schema states one: a zone or offset the value
         states comes first, then the field's format, then the schema's zone. A
