@@ -614,9 +614,9 @@ entry with that relation's `name`, empty `endpoints` and `fields`,
 that say when and where the text was written. Each is sent only when given and
 not empty, and a write naming none of them runs as before. Below, the field that
 holds the contract's start declares a `datetime` format with no date order or
-zone of its own, its description writes no date order, and the schema sets no
-locale or zone, so the write's `locale` and `timezone` read the date and the
-time:
+zone of its own, neither its description nor its object's writes a date order,
+and the schema sets no locale or zone, so the write's `locale` and `timezone`
+read the date and the time:
 
 ```python
 from datetime import date
