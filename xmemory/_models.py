@@ -1034,22 +1034,23 @@ WriteMutation = ObjectMutation | RelationMutation
 """A structured write mutation — either an object or a relation mutation."""
 
 
-class _WriteRequest(BaseModel):
+class _WriteRequest(OmitsUnsetKeys):
+    # Left out while unset, so a plain text write sends the body it sent before these keys came.
+    _omitted_while_unset = {
+        "structured_mutations": None,
+        "scope": None,
+        "reference_date": None,
+        "locale": None,
+        "timezone": None,
+    }
+
     text: str = ""
     use_diff_engine: bool | None = None
     structured_mutations: list[dict[str, Any]] | None = None
     scope: WriteScope | None = None
-
-    @model_serializer(mode="wrap")
-    def _omit_unset_optional_fields(self, handler: Any) -> dict[str, Any]:
-        # Omit these keys entirely when unset: older servers reject unknown
-        # request fields, so plain text writes must stay byte-identical.
-        data = handler(self)
-        if self.structured_mutations is None:
-            data.pop("structured_mutations", None)
-        if self.scope is None:
-            data.pop("scope", None)
-        return data
+    reference_date: str | None = None
+    locale: str | None = None
+    timezone: str | None = None
 
 
 class _WriteStatusRequest(BaseModel):

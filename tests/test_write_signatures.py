@@ -3,13 +3,16 @@
 Every call shape the write methods took with their documented arguments still type-checks (pyright reads this file)
 and sends the body a call without the ignored ``extraction_logic`` sends; a write given the undocumented argument still
 sends it.
-Each write method is still taken where a callback typed to take both documented forms is asked for."""
+Each write method is still taken where a callback typed to take both documented forms is asked for.
+A write sends ``reference_date``, ``locale`` and ``timezone`` only when given and not empty, a ``date`` as
+``YYYY-MM-DD`` and a ``datetime`` as its day."""
 
 import inspect
 import json
 import sys
 import typing
 import uuid
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Protocol
 
 import httpx
@@ -34,6 +37,11 @@ MUTATION: dict[str, Any] = {"object_mutation": {"object_type": "person", "create
 # The body a text write sends, and a structured one; the undocumented argument's field stays null unless it is given.
 TEXT_BODY = {"text": TEXT, "use_diff_engine": None}
 STRUCTURED_BODY = {"text": "", "use_diff_engine": None, "structured_mutations": [MUTATION]}
+# When and where, given as a date object; given as a string, the day differs, so neither form stands in for the other.
+GIVEN = {"reference_date": "2026-03-01", "locale": "en-GB", "timezone": "Europe/London"}
+GIVEN_AS_A_STRING = {**GIVEN, "reference_date": "2026-02-14"}
+# 23:30 at UTC-5 is already the next day in UTC: the write sends the day where it was written.
+LATE_EVENING_AT_UTC_MINUS_5 = datetime(2026, 3, 1, 23, 30, tzinfo=timezone(timedelta(hours=-5)))
 
 
 @pytest.fixture(autouse=True)
@@ -146,6 +154,50 @@ async def test_a_write_given_the_undocumented_argument_still_sends_it(routes, pa
         assert _sent(routes, path) == {**TEXT_BODY, "use_diff_engine": False}
         await write_async(structured_mutations=[MUTATION], diff_engine=True)
         assert _sent(routes, path) == {**STRUCTURED_BODY, "use_diff_engine": True}
+
+
+def test_each_sync_write_sends_when_and_where_the_text_was_written_only_when_given(routes):
+    with XmemoryClient(url=BASE_URL, api_key="test-api-key") as client:
+        instance = client.instance(INSTANCE_ID)
+        for path, write in (("write", instance.write), ("write_async", instance.write_async)):
+            write(TEXT, reference_date=date(2026, 3, 1), locale="en-GB", timezone="Europe/London")
+            assert _sent(routes, path) == {**TEXT_BODY, **GIVEN}
+            write(
+                structured_mutations=[MUTATION], reference_date="2026-02-14", locale="en-GB", timezone="Europe/London"
+            )
+            assert _sent(routes, path) == {**STRUCTURED_BODY, **GIVEN_AS_A_STRING}
+            write(TEXT, locale="de-DE")
+            assert _sent(routes, path) == {**TEXT_BODY, "locale": "de-DE"}
+            write(TEXT, timezone="Europe/Paris")
+            assert _sent(routes, path) == {**TEXT_BODY, "timezone": "Europe/Paris"}
+            write(TEXT, reference_date=datetime(2026, 3, 2, 23, 30))
+            assert _sent(routes, path) == {**TEXT_BODY, "reference_date": "2026-03-02"}
+            write(TEXT, reference_date=LATE_EVENING_AT_UTC_MINUS_5)
+            assert _sent(routes, path) == {**TEXT_BODY, "reference_date": "2026-03-01"}
+            write(TEXT, reference_date="", locale="", timezone="")
+            assert _sent(routes, path) == TEXT_BODY
+
+
+async def test_each_async_write_sends_when_and_where_the_text_was_written_only_when_given(routes):
+    async with AsyncXmemoryClient(url=BASE_URL, api_key="test-api-key") as client:
+        instance = client.instance(INSTANCE_ID)
+        for path, write in (("write", instance.write), ("write_async", instance.write_async)):
+            await write(TEXT, reference_date=date(2026, 3, 1), locale="en-GB", timezone="Europe/London")
+            assert _sent(routes, path) == {**TEXT_BODY, **GIVEN}
+            await write(
+                structured_mutations=[MUTATION], reference_date="2026-02-14", locale="en-GB", timezone="Europe/London"
+            )
+            assert _sent(routes, path) == {**STRUCTURED_BODY, **GIVEN_AS_A_STRING}
+            await write(TEXT, locale="de-DE")
+            assert _sent(routes, path) == {**TEXT_BODY, "locale": "de-DE"}
+            await write(TEXT, timezone="Europe/Paris")
+            assert _sent(routes, path) == {**TEXT_BODY, "timezone": "Europe/Paris"}
+            await write(TEXT, reference_date=datetime(2026, 3, 2, 23, 30))
+            assert _sent(routes, path) == {**TEXT_BODY, "reference_date": "2026-03-02"}
+            await write(TEXT, reference_date=LATE_EVENING_AT_UTC_MINUS_5)
+            assert _sent(routes, path) == {**TEXT_BODY, "reference_date": "2026-03-01"}
+            await write(TEXT, reference_date="", locale="", timezone="")
+            assert _sent(routes, path) == TEXT_BODY
 
 
 @pytest.mark.parametrize(
