@@ -795,15 +795,28 @@ change that depended on one — and reports them under
 """
 
 
-class WriteScope(BaseModel):
+WriteRelationsScope = Literal["all_ends", "any_end"]
+"""Which links a scoped write may add, move or remove.
+
+``"all_ends"`` (the default, and the only behaviour before this option existed)
+allows it only when every record a link joins is in the scope or created by the
+write. ``"any_end"`` needs one such record per link, so a scoped record can be
+linked to, unlinked from or moved off a record outside the scope. Either way,
+the fields of a record outside the scope are never changed. The README's
+scoped-writes section covers deletes, merges and what a server that predates
+the setting does.
+"""
+
+
+class WriteScope(OmitsUnsetKeys):
     """A write's scope: the concrete existing objects the write is anchored to.
 
     The write is confined to them: it may only modify or delete the scoped
     objects and create new objects (and relations anchored to the scope).
     Extraction is unchanged by a scope — it runs on the text alone, so the text
-    still names the objects it means. Unlike `ReadScope` there is no relation
-    policy — relation changes follow the confinement rule rather than a mode of
-    their own.
+    still names the objects it means. ``relations_scope`` decides which links
+    the write may change (see `WriteRelationsScope`); unlike `ReadScope`'s
+    setting of the same name, it does not decide whether relations are visible.
 
     ``mode`` decides what a change outside that confinement costs. ``"reject"``
     (the default) fails the write; ``"drop"`` leaves those changes out and
@@ -817,17 +830,11 @@ class WriteScope(BaseModel):
 
     objects: list[ScopeObject]
     mode: WriteScopeMode = "reject"
+    relations_scope: WriteRelationsScope = "all_ends"
 
-    @model_serializer(mode="wrap")
-    def _omit_default_mode(self, handler: Any) -> dict[str, Any]:
-        # Omit the key entirely at its default: a server that predates the option rejects
-        # unknown request fields, so an unscoped or reject-mode write must stay
-        # byte-identical to what this client sent before the option existed. The server
-        # drops it from its own scope the same way, for the same reason.
-        data = handler(self)
-        if self.mode == "reject":
-            data.pop("mode", None)
-        return data
+    # Each option's key is left out at its default, so a write that keeps it stays byte-identical to what this client
+    # sent before the option existed. The server drops them from its own scope the same way.
+    _omitted_while_unset = {"mode": "reject", "relations_scope": "all_ends"}
 
 
 class _ReadRequest(BaseModel):
