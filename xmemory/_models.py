@@ -796,7 +796,7 @@ change that depended on one — and reports them under
 
 
 WriteRelationsScope = Literal["all_ends", "any_end"]
-"""Which links a scoped write may add, move or remove.
+"""Which links a scoped write may add, change, move or remove.
 
 ``"all_ends"`` (the default, and the only behaviour before this option existed)
 allows it only when every record a link joins is in the scope or created by the
