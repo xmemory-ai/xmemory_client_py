@@ -6,6 +6,7 @@ import re
 import uuid
 
 import httpx
+import pydantic
 import pytest
 import respx
 
@@ -1789,6 +1790,24 @@ def test_write_scope_defaults_to_reject() -> None:
     assert WriteScope(objects=[ScopeObject(type="Person", key={"name": "Bob"})]).mode == "reject"
 
 
+def test_write_scope_defaults_to_all_ends_and_refuses_another_value() -> None:
+    from xmemory import ScopeObject, WriteScope
+
+    objects = [ScopeObject(type="Person", key={"name": "Bob"})]
+    assert WriteScope(objects=objects).relations_scope == "all_ends"
+    # A read's values mean something else, so a write does not take them.
+    with pytest.raises(pydantic.ValidationError, match="relations_scope"):
+        WriteScope(objects=objects, relations_scope="all_relations")  # type: ignore[arg-type]
+
+
+def test_write_relations_scope_is_public() -> None:
+    """Callers annotate with it, so it stays importable from the package and listed in ``__all__``."""
+    import xmemory
+    from xmemory import WriteRelationsScope  # noqa: F401
+
+    assert "WriteRelationsScope" in xmemory.__all__
+
+
 def test_scope_defaults_to_no_relations() -> None:
     from xmemory import ReadScope, ScopeObject
 
@@ -1818,8 +1837,7 @@ def test_scoped_write_sends_the_write_scope_wire_shape(httpx_mock, client):
     assert body["scope"] == {
         "objects": [{"type": "Person", "key": {"key": {"name": "Alice Johnson"}}}],
     }
-    # WriteScope has no relations_scope: the relations among the scoped objects
-    # always accompany the extraction hint.
+    # No ``relations_scope``: all_ends is the default and the behaviour every server has.
     assert "relations_scope" not in body["scope"]
     # And no ``mode``: reject is the default and the behaviour every server has.
     assert "mode" not in body["scope"]
@@ -1876,6 +1894,51 @@ def test_drop_mode_scope_sends_the_mode_on_write_async(httpx_mock, client):
     )
 
     assert json.loads(route.calls.last.request.content)["scope"]["mode"] == "drop"
+
+
+@pytest.mark.parametrize("mode", ["reject", "drop"])
+@pytest.mark.parametrize("endpoint", ["write", "write_async"])
+def test_any_end_scope_sends_the_relations_scope(httpx_mock, client, endpoint, mode):
+    """any_end has to reach the server as a key in either mode, and drop mode beside it."""
+    route = httpx_mock.post(f"/instances/{INSTANCE_ID}/{endpoint}").mock(
+        return_value=httpx.Response(200, json=_api_ok([{"write_id": "w-1"}])),
+    )
+
+    getattr(client.instance(INSTANCE_ID), endpoint)(
+        "The Q3 renewal engagement is now handled by Priya Shah instead of Leo Park.",
+        scope=WriteScope(
+            objects=[ScopeObject(type="Engagement", key={"name": "Q3 renewal"})],
+            mode=mode,
+            relations_scope="any_end",
+        ),
+    )
+
+    assert json.loads(route.calls.last.request.content)["scope"] == {
+        "objects": [{"type": "Engagement", "key": {"key": {"name": "Q3 renewal"}}}],
+        **({"mode": "drop"} if mode == "drop" else {}),
+        "relations_scope": "any_end",
+    }
+
+
+def test_all_ends_scope_omits_the_relations_scope_key(httpx_mock, client):
+    """Spelling the default out must not change the bytes: an older server rejects the key."""
+    route = httpx_mock.post(f"/instances/{INSTANCE_ID}/write").mock(
+        return_value=httpx.Response(200, json=_api_ok([{"write_id": "w-1"}])),
+    )
+
+    client.instance(INSTANCE_ID).write(
+        "Alice Johnson is a surgeon.",
+        scope=WriteScope(
+            objects=[ScopeObject(type="Person", key={"name": "Alice Johnson"})],
+            mode="drop",
+            relations_scope="all_ends",
+        ),
+    )
+
+    assert json.loads(route.calls.last.request.content)["scope"] == {
+        "objects": [{"type": "Person", "key": {"key": {"name": "Alice Johnson"}}}],
+        "mode": "drop",
+    }
 
 
 def test_reject_mode_scope_omits_the_mode_key(httpx_mock, client):
