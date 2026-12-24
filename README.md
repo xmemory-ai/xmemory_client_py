@@ -549,9 +549,51 @@ what makes "create or update exactly this record, and nothing else" one call. A
 type declared without a primary key has nothing to name its records by, so drop
 mode never creates one.
 
+`relations_scope` decides which **links** the write may add, move or remove.
+With the default, `"all_ends"`, it may do so only when every record a link joins
+is in the scope or created by the write, so replacing a link needs the record it
+points to now in the scope as well. With `"any_end"`, one such record per link
+is enough: a scoped record can be linked to an existing record outside the
+scope, unlinked from one, or moved off one. Where an engagement has one
+contact, that moves it from one contact to another with neither in the scope:
+
+```python
+result = inst.write(
+    "The Q3 renewal engagement is now handled by Priya Shah instead of Leo Park.",
+    scope=WriteScope(
+        objects=[ScopeObject(type="Engagement", key={"name": "Q3 renewal"})],
+        relations_scope="any_end",
+    ),
+)
+```
+
+Every stored link the write would move or remove needs such a record too, so a
+link between two records outside the scope is never changed. Where the new
+contact already holds a link under a key of its own, as where each contact has
+one engagement, either that contact or the engagement it is linked to now has to
+be in the scope as well. In either setting the fields of a record outside the
+scope are never changed. Deleting a scoped record removes its links, and merging
+one into another scoped or new record moves its links there, except a link
+between the two, which is removed, and a link that clashes with one the
+surviving record already holds under the same key. Where each engagement has
+one contact, merging an engagement into one with a contact of its own keeps that
+contact and drops the other link; on a relation whose schema declares an
+`interval`, the other link may instead be kept as ended history, with its end
+set. A link change the
+setting does not allow fails a reject-mode write; a drop-mode write skips it and
+reports adding or removing a link as `link` or `unlink`, and a change to a
+link's own fields as `update`.
+
+`"all_ends"` is left out of the request, so a write that keeps the default
+reaches an older server unchanged. `"any_end"` needs a server that knows the
+setting: an older one refuses the key with a validation error, and partway
+through a server upgrade an older node may fail the write in either mode, or run
+it as `"all_ends"`, in which case a reject-mode write fails on the link and a
+drop-mode write skips and reports it.
+
 `WriteScope` takes the same `ScopeObject`s as `ReadScope`, identified the same
-way. Unlike `ReadScope` there is no `relations_scope`: the relations among the
-scoped objects always accompany the extraction hint.
+way. Its `relations_scope` shares only its name with `ReadScope`'s, which says
+whether a read sees relations at all.
 
 Things to know before reaching for it:
 
@@ -570,8 +612,9 @@ Things to know before reaching for it:
   drop-mode report says what the skipped changes would have written. An API key
   with write access alone is refused.
 - A server that predates `mode` never sees the key: it is sent only when it is
-  not `"reject"`, so an unscoped or reject-mode write is byte-identical to what
-  this client sent before the option existed.
+  not `"reject"`, so an unscoped write, or a reject-mode write that keeps
+  `"all_ends"`, is byte-identical to what this client sent before the option
+  existed.
 - `write_async` accepts the same `scope`. Under `"reject"` a scope violation
   surfaces through `write_status` as a failed write; under `"drop"` the write
   completes and `write_status().changes` carries what it skipped.

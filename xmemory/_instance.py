@@ -210,7 +210,11 @@ class InstanceAPI:
         write is then confined to the scope: it may only modify or delete the
         scoped objects and create new objects and relations anchored to them.
         Extraction is unchanged by a scope — it runs on the text alone, so the
-        text still names the objects it means. What a change outside that
+        text still names the objects it means. Which links it may change is the
+        scope's ``relations_scope``: by default a link changes only when every
+        record it joins is scoped or new; under ``"any_end"`` one is enough, so a
+        scoped record can also be linked to, unlinked from or moved off a record
+        outside the scope (see `WriteRelationsScope`). What a change outside that
         confinement costs is the scope's ``mode``: under ``"reject"`` (the
         default) a write that would touch any other existing object fails; under
         ``"drop"`` that change, and any change that depended on it, is left out
@@ -269,7 +273,8 @@ class InstanceAPI:
         """Submit a write job and return immediately with a write_id for polling.
 
         Accepts the same ``text`` / ``structured_mutations`` dual input as
-        `write` (exactly one of the two), and the same ``scope``. Under the
+        `write` (exactly one of the two), and the same ``scope``, its
+        ``relations_scope`` included. Under the
         default ``"reject"`` mode a scope violation is reported by `write_status`
         as a failed write; under ``"drop"`` the write completes and
         `write_status` carries what it skipped on ``changes``.
@@ -561,7 +566,11 @@ class AsyncInstanceAPI:
         write is then confined to the scope: it may only modify or delete the
         scoped objects and create new objects and relations anchored to them.
         Extraction is unchanged by a scope — it runs on the text alone, so the
-        text still names the objects it means. What a change outside that
+        text still names the objects it means. Which links it may change is the
+        scope's ``relations_scope``: by default a link changes only when every
+        record it joins is scoped or new; under ``"any_end"`` one is enough, so a
+        scoped record can also be linked to, unlinked from or moved off a record
+        outside the scope (see `WriteRelationsScope`). What a change outside that
         confinement costs is the scope's ``mode``: under ``"reject"`` (the
         default) a write that would touch any other existing object fails; under
         ``"drop"`` that change, and any change that depended on it, is left out
@@ -620,7 +629,8 @@ class AsyncInstanceAPI:
         """Submit a write job and return immediately with a write_id for polling.
 
         Accepts the same ``text`` / ``structured_mutations`` dual input as
-        `write` (exactly one of the two), and the same ``scope``. Under the
+        `write` (exactly one of the two), and the same ``scope``, its
+        ``relations_scope`` included. Under the
         default ``"reject"`` mode a scope violation is reported by `write_status`
         as a failed write; under ``"drop"`` the write completes and
         `write_status` carries what it skipped on ``changes``.
