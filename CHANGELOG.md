@@ -7,7 +7,7 @@ All notable changes to `xmemory-ai` are documented here.
 ### Added
 
 - `WriteScope.relations_scope` decides which links a scoped write may add,
-  move or remove. `"all_ends"` (the default) allows it only when every record a
+  change, move or remove. `"all_ends"` (the default) allows it only when every record a
   link joins is in the scope or created by the write. `"any_end"` needs one such record, so a
   scoped record can be linked to, unlinked from or moved off a record outside
   the scope. Exported type: `WriteRelationsScope`.

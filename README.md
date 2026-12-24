@@ -549,7 +549,7 @@ what makes "create or update exactly this record, and nothing else" one call. A
 type declared without a primary key has nothing to name its records by, so drop
 mode never creates one.
 
-`relations_scope` decides which **links** the write may add, move or remove.
+`relations_scope` decides which **links** the write may add, change, move or remove.
 With the default, `"all_ends"`, it may do so only when every record a link joins
 is in the scope or created by the write, so replacing a link needs the record it
 points to now in the scope as well. With `"any_end"`, one such record per link
@@ -577,9 +577,7 @@ one into another scoped or new record moves its links there, except a link
 between the two, which is removed, and a link that clashes with one the
 surviving record already holds under the same key. Where each engagement has
 one contact, merging an engagement into one with a contact of its own keeps that
-contact and drops the other link; on a relation whose schema declares an
-`interval`, the other link may instead be kept as ended history, with its end
-set. A link change the
+contact and drops the other link. A link change the
 setting does not allow fails a reject-mode write; a drop-mode write skips it and
 reports adding or removing a link as `link` or `unlink`, and a change to a
 link's own fields as `update`.
