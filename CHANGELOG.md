@@ -9,7 +9,10 @@ All notable changes to `xmemory-ai` are documented here.
 - `ReadScope` and `WriteScope` refuse a key they do not define with a validation
   error, whether built directly or given as a `scope=` mapping. 2.1.0 dropped
   such a key, so a misspelt setting, such as `relation_scope="any_end"`, ran the
-  call with the default.
+  call with the default. A dropped key never changed what a call did, so every
+  call that did what it asked works as before: only a call whose setting was
+  being ignored now fails. That makes this a tightening, not a breaking change,
+  and the release a minor one.
 - Docs: the README and the `write` docstrings say that the `on_delete` of the
   role the deleted record holds in each link decides what happens to that link:
   `cascade` removes it, `nullify` clears the deleted record's end of it, and
@@ -33,6 +36,8 @@ All notable changes to `xmemory-ai` are documented here.
 - `WriteScope` accepts only `"all_ends"` or `"any_end"` for `relations_scope`
   and refuses any other value with a validation error. 2.0.2 dropped whatever
   `relations_scope` it was given, such as a read scope's `"all_relations"`.
+  That value never changed what a write did, so no write that worked changes:
+  this is a tightening, not a breaking change.
 
 ## 2.0.2
 
