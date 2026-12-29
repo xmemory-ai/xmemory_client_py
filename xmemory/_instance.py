@@ -196,8 +196,8 @@ class InstanceAPI:
         names an allowed value in another case, with accents, or with spaces around it is stored as that value.
 
         Deleting a record never deletes the records linked to it: the
-        ``on_delete`` of its role in each relation removes or clears each link,
-        and the write lists those links under
+        ``on_delete`` of the role it holds in each link removes or clears that
+        link, and the write lists those links under
         ``result.changes["deleted"]["relations"]`` (a link the same write also
         states may be reported under ``relationship_outcomes`` as well, or
         instead).
@@ -553,8 +553,8 @@ class AsyncInstanceAPI:
         names an allowed value in another case, with accents, or with spaces around it is stored as that value.
 
         Deleting a record never deletes the records linked to it: the
-        ``on_delete`` of its role in each relation removes or clears each link,
-        and the write lists those links under
+        ``on_delete`` of the role it holds in each link removes or clears that
+        link, and the write lists those links under
         ``result.changes["deleted"]["relations"]`` (a link the same write also
         states may be reported under ``relationship_outcomes`` as well, or
         instead).
