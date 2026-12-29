@@ -626,7 +626,7 @@ Things to know before reaching for it:
 Deleting a record never deletes the records linked to it. The `on_delete` of
 the role the deleted record holds in each link decides what happens to that
 link: `cascade` removes it, and `nullify` clears the deleted record's end of it.
-Either way, the two records are no longer linked. A role written without
+Either way, that link no longer links any of its records. A role written without
 `on_delete` reads as `nullify`. The write lists those links under
 `changes["deleted"]["relations"]`; a link the same write also states may be
 reported under `relationship_outcomes` as well, or instead. A record whose last

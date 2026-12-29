@@ -13,8 +13,8 @@ All notable changes to `xmemory-ai` are documented here.
 - Docs: the README and the `write` docstrings say that the `on_delete` of the
   role the deleted record holds in each link decides what happens to that link:
   `cascade` removes it, `nullify` clears the deleted record's end of it, and
-  either way the two records are no longer linked. A role without one reads as
-  `nullify`.
+  either way that link no longer links any of its records. A role without one
+  reads as `nullify`.
 
 ## 2.1.0
 
