@@ -418,9 +418,9 @@ Each `ScopeObject` names one object by its `type` plus its user-defined primary
 `key`, using the same field name(s) as your schema, with one entry per
 primary-key field. Only objects of a type that has a user-defined primary key
 can be scoped. Scoped reads compose with `read_mode`. `ReadScope` and
-`WriteScope` refuse a key they do not define, so a misspelt setting such as
-`relation_scope` raises a `pydantic.ValidationError` instead of leaving the
-default in place.
+`WriteScope` drop a key they do not define, such as a misspelt
+`relation_scope`, with a `FutureWarning` that names it, and the call runs with
+that setting's default. A future major release will refuse such a key.
 
 #### Related types
 

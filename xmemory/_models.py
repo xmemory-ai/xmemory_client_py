@@ -6,7 +6,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Any, Literal, NoReturn, Union
 
-from pydantic import BaseModel, ConfigDict, Field, model_serializer, model_validator
+from pydantic import BaseModel, Field, model_serializer, model_validator
 
 from xmemory._omit_unset import OmitsUnsetKeys
 
@@ -774,19 +774,38 @@ class ScopeObject(BaseModel):
         return {"type": self.type, "key": {"key": self.key}}
 
 
+def _warn_about_unknown_keys(model: type[BaseModel], data: Any) -> Any:
+    """Warn about each key of ``data`` that ``model`` does not define, and leave it for pydantic to drop as before."""
+    if isinstance(data, dict):
+        unknown = sorted(str(key) for key in data if key not in model.model_fields)
+        if unknown:
+            # Only a warning: a call that sent such a key succeeded before, so refusing it waits for a major release.
+            # stacklevel 4 skips this function, the validator and pydantic's __init__ or model_validate.
+            warnings.warn(
+                f"{model.__name__} ignores {', '.join(repr(key) for key in unknown)}: its settings are "
+                f"{', '.join(model.model_fields)}. A future major release will refuse a key it does not define.",
+                FutureWarning,
+                stacklevel=4,
+            )
+    return data
+
+
 class ReadScope(BaseModel):
     """A read's scope: the concrete objects it may touch, plus relation policy.
 
     ``relations_scope`` is ``no_relations`` (objects only) by default;
     ``all_relations`` also exposes the relations among the in-scope ``objects``.
-    A key it does not define is refused, so a misspelt setting fails here.
+    A key it does not define is dropped with a ``FutureWarning`` that names it,
+    so a misspelt setting is seen; a future major release will refuse it.
     """
-
-    # A misspelt optional setting would otherwise be dropped, and the read would run with its default.
-    model_config = ConfigDict(extra="forbid")
 
     objects: list[ScopeObject]
     relations_scope: Literal["no_relations", "all_relations"] = "no_relations"
+
+    @model_validator(mode="before")
+    @classmethod
+    def _warn_about_unknown_keys(cls, data: Any) -> Any:
+        return _warn_about_unknown_keys(cls, data)
 
 
 WriteScopeMode = Literal["reject", "drop"]
@@ -831,15 +850,18 @@ class WriteScope(OmitsUnsetKeys):
     "create or update exactly this record" expressible. A type without a primary
     key cannot be named, so drop mode never creates one.
 
-    A key it does not define is refused, so a misspelt setting fails here.
+    A key it does not define is dropped with a ``FutureWarning`` that names it,
+    so a misspelt setting is seen; a future major release will refuse it.
     """
-
-    # A misspelt optional setting would otherwise be dropped, and the write would run with its default.
-    model_config = ConfigDict(extra="forbid")
 
     objects: list[ScopeObject]
     mode: WriteScopeMode = "reject"
     relations_scope: WriteRelationsScope = "all_ends"
+
+    @model_validator(mode="before")
+    @classmethod
+    def _warn_about_unknown_keys(cls, data: Any) -> Any:
+        return _warn_about_unknown_keys(cls, data)
 
     # Each option's key is left out at its default, so a write that keeps it stays byte-identical to what this client
     # sent before the option existed. The server drops them from its own scope the same way.
