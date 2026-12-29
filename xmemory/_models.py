@@ -6,7 +6,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Any, Literal, NoReturn, Union
 
-from pydantic import BaseModel, Field, model_serializer, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_serializer, model_validator
 
 from xmemory._omit_unset import OmitsUnsetKeys
 
@@ -779,7 +779,11 @@ class ReadScope(BaseModel):
 
     ``relations_scope`` is ``no_relations`` (objects only) by default;
     ``all_relations`` also exposes the relations among the in-scope ``objects``.
+    A key it does not define is refused, so a misspelt setting fails here.
     """
+
+    # A misspelt optional setting would otherwise be dropped, and the read would run with its default.
+    model_config = ConfigDict(extra="forbid")
 
     objects: list[ScopeObject]
     relations_scope: Literal["no_relations", "all_relations"] = "no_relations"
@@ -826,7 +830,12 @@ class WriteScope(OmitsUnsetKeys):
     names, and such a record need not be stored yet, which is what makes
     "create or update exactly this record" expressible. A type without a primary
     key cannot be named, so drop mode never creates one.
+
+    A key it does not define is refused, so a misspelt setting fails here.
     """
+
+    # A misspelt optional setting would otherwise be dropped, and the write would run with its default.
+    model_config = ConfigDict(extra="forbid")
 
     objects: list[ScopeObject]
     mode: WriteScopeMode = "reject"

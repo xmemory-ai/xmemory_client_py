@@ -417,7 +417,10 @@ result = inst.read(
 Each `ScopeObject` names one object by its `type` plus its user-defined primary
 `key`, using the same field name(s) as your schema, with one entry per
 primary-key field. Only objects of a type that has a user-defined primary key
-can be scoped. Scoped reads compose with `read_mode`.
+can be scoped. Scoped reads compose with `read_mode`. `ReadScope` and
+`WriteScope` refuse a key they do not define, so a misspelt setting such as
+`relation_scope` raises a `pydantic.ValidationError` instead of leaving the
+default in place.
 
 #### Related types
 
@@ -620,8 +623,10 @@ Things to know before reaching for it:
 
 #### What a delete reports
 
-Deleting a record never deletes the records linked to it. The relation's
-`on_delete` removes or clears each link, and the write lists those links under
+Deleting a record never deletes the records linked to it. Each relation's
+`on_delete` decides what happens to a link: `cascade` removes it, and `nullify`
+keeps it with the deleted record's end cleared. A relation role written without
+`on_delete` reads as `nullify`. The write lists those links under
 `changes["deleted"]["relations"]`; a link the same write also states may be
 reported under `relationship_outcomes` as well, or instead. A record whose last
 link of a relation was the deleted one is listed in

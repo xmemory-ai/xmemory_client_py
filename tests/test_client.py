@@ -1800,6 +1800,41 @@ def test_write_scope_defaults_to_all_ends_and_refuses_another_value() -> None:
         WriteScope(objects=objects, relations_scope="all_relations")  # type: ignore[arg-type]
 
 
+@pytest.mark.parametrize(
+    ("model", "misspelt"),
+    [
+        ("WriteScope", {"relation_scope": "any_end"}),
+        ("WriteScope", {"modes": "drop"}),
+        ("ReadScope", {"relation_scope": "all_relations"}),
+    ],
+)
+def test_a_scope_refuses_a_key_it_does_not_define(model: str, misspelt: dict[str, str]) -> None:
+    """A misspelt setting was dropped, so the call ran with the default; it now fails where the scope is built."""
+    import xmemory
+
+    scope_model = getattr(xmemory, model)
+    (name,) = misspelt
+    objects = [{"type": "Person", "key": {"name": "Bob"}}]
+    with pytest.raises(pydantic.ValidationError, match=name):
+        scope_model(objects=objects, **misspelt)
+    with pytest.raises(pydantic.ValidationError, match=name):
+        scope_model.model_validate({"objects": objects, **misspelt})
+
+
+def test_a_write_with_a_misspelt_scope_setting_sends_nothing(httpx_mock, client):
+    """A ``scope=`` mapping is checked the same way, before any request is made: the mock has no route, so a request
+    would fail the test with an error of its own."""
+    with pytest.raises(pydantic.ValidationError, match="relation_scope"):
+        client.instance(INSTANCE_ID).write(
+            "After her promotion she is a surgeon.",
+            scope={  # type: ignore[arg-type]
+                "objects": [{"type": "Person", "key": {"name": "Alice Johnson"}}],
+                "relation_scope": "any_end",
+            },
+        )
+    assert not httpx_mock.calls
+
+
 def test_write_relations_scope_is_public() -> None:
     """Callers annotate with it, so it stays importable from the package and listed in ``__all__``."""
     import xmemory
