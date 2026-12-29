@@ -572,10 +572,11 @@ link between two records outside the scope is never changed. Where the new
 contact already holds a link under a key of its own, as where each contact has
 one engagement, either that contact or the engagement it is linked to now has to
 be in the scope as well. In either setting the fields of a record outside the
-scope are never changed. Deleting a scoped record removes its links, and merging
-one into another scoped or new record moves its links there, except a link
-between the two, which is removed, and a link that clashes with one the
-surviving record already holds under the same key. Where each engagement has
+scope are never changed. Deleting a scoped record removes or clears its links,
+as each relation's `on_delete` says, and merging one into another scoped or new
+record moves its links there, except a link between the two, which is removed,
+and a link that clashes with one the surviving record already holds under the
+same key. Where each engagement has
 one contact, merging an engagement into one with a contact of its own keeps that
 contact and drops the other link. A link change the
 setting does not allow fails a reject-mode write; a drop-mode write skips it and
