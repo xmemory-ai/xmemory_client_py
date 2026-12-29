@@ -576,10 +576,10 @@ contact already holds a link under a key of its own, as where each contact has
 one engagement, either that contact or the engagement it is linked to now has to
 be in the scope as well. In either setting the fields of a record outside the
 scope are never changed. Deleting a scoped record removes or clears its links,
-as each relation's `on_delete` says, and merging one into another scoped or new
-record moves its links there, except a link between the two, which is removed,
-and a link that clashes with one the surviving record already holds under the
-same key. Where each engagement has
+as the `on_delete` of its role in each relation says, and merging one into
+another scoped or new record moves its links there, except a link between the
+two, which is removed, and a link that clashes with one the surviving record
+already holds under the same key. Where each engagement has
 one contact, merging an engagement into one with a contact of its own keeps that
 contact and drops the other link. A link change the
 setting does not allow fails a reject-mode write; a drop-mode write skips it and
@@ -623,13 +623,13 @@ Things to know before reaching for it:
 
 #### What a delete reports
 
-Deleting a record never deletes the records linked to it. Each relation's
-`on_delete` decides what happens to a link: `cascade` removes it, and `nullify`
-keeps it with the deleted record's end cleared. A relation role written without
-`on_delete` reads as `nullify`. The write lists those links under
-`changes["deleted"]["relations"]`; a link the same write also states may be
-reported under `relationship_outcomes` as well, or instead. A record whose last
-link of a relation was the deleted one is listed in
+Deleting a record never deletes the records linked to it. In each relation,
+the `on_delete` of the deleted record's role decides what happens to its links:
+`cascade` removes a link, and `nullify` keeps it with the deleted record's end
+cleared. A role written without `on_delete` reads as `nullify`. The write lists
+those links under `changes["deleted"]["relations"]`; a link the same write also
+states may be reported under `relationship_outcomes` as well, or instead. A
+record whose last link of a relation was the deleted one is listed in
 `changes["orphaned_records"]`, so you can decide whether it still belongs.
 `relation` is the relation's class name: an XMD relation `works_at` comes back
 as `WorksAt`:

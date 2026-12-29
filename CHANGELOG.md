@@ -10,9 +10,10 @@ All notable changes to `xmemory-ai` are documented here.
   error, whether built directly or given as a `scope=` mapping. 2.1.0 dropped
   such a key, so a misspelt setting, such as `relation_scope="any_end"`, ran the
   call with the default.
-- Docs: the README says what each `on_delete` value does to a link when a record
-  is deleted (`cascade` removes it, `nullify` keeps it with the deleted record's
-  end cleared), and that a relation role without one reads as `nullify`.
+- Docs: the README and the `write` docstrings say that the `on_delete` of the
+  deleted record's role in each relation decides what happens to its links:
+  `cascade` removes a link, `nullify` keeps it with the deleted record's end
+  cleared, and a role without one reads as `nullify`.
 
 ## 2.1.0
 

@@ -195,11 +195,12 @@ class InstanceAPI:
         text writes merge; ``structured_mutations`` replace the value as the server checks it: a value that
         names an allowed value in another case, with accents, or with spaces around it is stored as that value.
 
-        Deleting a record never deletes the records linked to it: the relation's
-        ``on_delete`` removes or clears each link, and the write lists those
-        links under ``result.changes["deleted"]["relations"]`` (a link the same
-        write also states may be reported under ``relationship_outcomes`` as
-        well, or instead).
+        Deleting a record never deletes the records linked to it: the
+        ``on_delete`` of its role in each relation removes or clears each link,
+        and the write lists those links under
+        ``result.changes["deleted"]["relations"]`` (a link the same write also
+        states may be reported under ``relationship_outcomes`` as well, or
+        instead).
         A stored record left with no link of a relation it had one of is listed
         in ``result.changes["orphaned_records"]``, so you can decide whether it
         still belongs. The key is omitted when there is none and by a server
@@ -551,11 +552,12 @@ class AsyncInstanceAPI:
         text writes merge; ``structured_mutations`` replace the value as the server checks it: a value that
         names an allowed value in another case, with accents, or with spaces around it is stored as that value.
 
-        Deleting a record never deletes the records linked to it: the relation's
-        ``on_delete`` removes or clears each link, and the write lists those
-        links under ``result.changes["deleted"]["relations"]`` (a link the same
-        write also states may be reported under ``relationship_outcomes`` as
-        well, or instead).
+        Deleting a record never deletes the records linked to it: the
+        ``on_delete`` of its role in each relation removes or clears each link,
+        and the write lists those links under
+        ``result.changes["deleted"]["relations"]`` (a link the same write also
+        states may be reported under ``relationship_outcomes`` as well, or
+        instead).
         A stored record left with no link of a relation it had one of is listed
         in ``result.changes["orphaned_records"]``, so you can decide whether it
         still belongs. The key is omitted when there is none and by a server
