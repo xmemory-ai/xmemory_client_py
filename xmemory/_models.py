@@ -1,12 +1,17 @@
 from __future__ import annotations
 
 import json
+import os
+import sys
 import warnings
+from collections.abc import Mapping
 from datetime import datetime
 from enum import Enum
 from typing import Any, Literal, NoReturn, Union
 
-from pydantic import BaseModel, Field, model_serializer, model_validator
+import pydantic
+import pydantic_core
+from pydantic import AliasChoices, AliasPath, BaseModel, Field, model_serializer, model_validator
 
 from xmemory._omit_unset import OmitsUnsetKeys
 
@@ -774,15 +779,84 @@ class ScopeObject(BaseModel):
         return {"type": self.type, "key": {"key": self.key}}
 
 
+# A frame from one of these directories is this client's or pydantic's, never the caller's.
+_LIBRARY_DIRS = tuple(os.path.dirname(path) + os.sep for path in (__file__, pydantic.__file__, pydantic_core.__file__))
+
+
+def _caller_stacklevel() -> int:
+    """The ``stacklevel`` that points a warning at the first frame outside this client and pydantic.
+
+    That is the caller's line whether it built the scope itself or passed a mapping to ``read`` or ``write``, so the
+    default filter shows the warning once per call site, not once per line inside the client.
+    """
+    frame = sys._getframe(1)  # the function that calls warnings.warn, which is stacklevel 1
+    level = 1
+    while frame.f_back is not None and frame.f_code.co_filename.startswith(_LIBRARY_DIRS):
+        frame = frame.f_back
+        level += 1
+    return level
+
+
+def _input_keys(model: type[BaseModel]) -> set[str]:
+    """The keys ``model`` takes: each field's validation aliases, which include its ``alias``, and its name.
+
+    A field with an alias takes its name too only where the model allows it, as pydantic does; otherwise pydantic drops
+    a value given under the name, so it is warned about like any other key the model does not take.
+    """
+    config = model.model_config
+    # pydantic 2.11 split ``populate_by_name`` into ``validate_by_name`` and ``validate_by_alias``.
+    by_name = config.get("validate_by_name", config.get("populate_by_name", False))
+    by_alias = config.get("validate_by_alias", True)
+    keys: set[str] = set()
+    for name, field in model.model_fields.items():
+        aliases: set[str] = set()
+        validation_alias = field.validation_alias
+        choices = validation_alias.choices if isinstance(validation_alias, AliasChoices) else [validation_alias]
+        for alias in choices:
+            if isinstance(alias, str):
+                aliases.add(alias)
+            elif isinstance(alias, AliasPath) and alias.path and isinstance(alias.path[0], str):
+                aliases.add(alias.path[0])
+        if by_alias:
+            keys |= aliases
+        if by_name or not aliases:
+            keys.add(name)
+    return keys
+
+
+def _warn_on_unknown_scope_keys(model: type[BaseModel], data: Any) -> Any:
+    """Warn about each key of ``data`` that ``model`` does not take, and leave it for pydantic to drop as before."""
+    # A subclass that keeps or refuses extra keys says what happens to them itself; only a dropped key needs a warning.
+    if isinstance(data, Mapping) and model.model_config.get("extra") in (None, "ignore"):
+        known = _input_keys(model)
+        unknown = sorted(str(key) for key in data if key not in known)
+        if unknown:
+            # Only a warning: a call that sent such a key succeeded before, so refusing it waits for a major release.
+            warnings.warn(
+                f"{model.__name__} ignores {', '.join(repr(key) for key in unknown)}: its settings are "
+                f"{', '.join(model.model_fields)}. A future major release will refuse a key it does not define.",
+                FutureWarning,
+                stacklevel=_caller_stacklevel(),
+            )
+    return data
+
+
 class ReadScope(BaseModel):
     """A read's scope: the concrete objects it may touch, plus relation policy.
 
     ``relations_scope`` is ``no_relations`` (objects only) by default;
     ``all_relations`` also exposes the relations among the in-scope ``objects``.
+    A key it does not define is dropped with a ``FutureWarning`` that names it,
+    so a misspelt setting is seen; a future major release will refuse it.
     """
 
     objects: list[ScopeObject]
     relations_scope: Literal["no_relations", "all_relations"] = "no_relations"
+
+    @model_validator(mode="before")
+    @classmethod
+    def _warn_about_unknown_keys(cls, data: Any) -> Any:
+        return _warn_on_unknown_scope_keys(cls, data)
 
 
 WriteScopeMode = Literal["reject", "drop"]
@@ -826,11 +900,19 @@ class WriteScope(OmitsUnsetKeys):
     names, and such a record need not be stored yet, which is what makes
     "create or update exactly this record" expressible. A type without a primary
     key cannot be named, so drop mode never creates one.
+
+    A key it does not define is dropped with a ``FutureWarning`` that names it,
+    so a misspelt setting is seen; a future major release will refuse it.
     """
 
     objects: list[ScopeObject]
     mode: WriteScopeMode = "reject"
     relations_scope: WriteRelationsScope = "all_ends"
+
+    @model_validator(mode="before")
+    @classmethod
+    def _warn_about_unknown_keys(cls, data: Any) -> Any:
+        return _warn_on_unknown_scope_keys(cls, data)
 
     # Each option's key is left out at its default, so a write that keeps it stays byte-identical to what this client
     # sent before the option existed. The server drops them from its own scope the same way.

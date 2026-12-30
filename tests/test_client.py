@@ -2,8 +2,12 @@
 from __future__ import annotations
 
 import json
+import warnings
 import re
+import sys
 import uuid
+from collections import UserDict
+from types import MappingProxyType
 
 import httpx
 import pydantic
@@ -1798,6 +1802,138 @@ def test_write_scope_defaults_to_all_ends_and_refuses_another_value() -> None:
     # A read's values mean something else, so a write does not take them.
     with pytest.raises(pydantic.ValidationError, match="relations_scope"):
         WriteScope(objects=objects, relations_scope="all_relations")  # type: ignore[arg-type]
+
+
+def _next_line() -> int:
+    """The number of the line after the caller's: the call a warning is expected to point at."""
+    return sys._getframe(1).f_lineno + 1
+
+
+class _AliasedScope(WriteScope):
+    """Takes ``objects`` as ``targets`` only, as pydantic does for a field with an alias."""
+
+    objects: list[ScopeObject] = pydantic.Field(alias="targets")
+
+
+class _AliasedScopeByName(_AliasedScope):
+    model_config = pydantic.ConfigDict(populate_by_name=True)
+
+
+class _OpenScope(WriteScope):
+    model_config = pydantic.ConfigDict(extra="allow")
+
+
+@pytest.mark.parametrize(
+    ("model", "misspelt"),
+    [
+        ("WriteScope", {"relation_scope": "any_end"}),
+        ("WriteScope", {"modes": "drop"}),
+        ("ReadScope", {"relation_scope": "all_relations"}),
+    ],
+)
+def test_a_scope_warns_about_a_key_it_does_not_define(model: str, misspelt: dict[str, str]) -> None:
+    """A misspelt setting is still dropped, so the call runs with the default as before, but a ``FutureWarning`` names
+    it, pointing at the caller's line."""
+    import xmemory
+
+    scope_model = getattr(xmemory, model)
+    (name,) = misspelt
+    objects = [{"type": "Person", "key": {"name": "Bob"}}]
+    with pytest.warns(FutureWarning, match=name) as built:
+        line = _next_line()
+        scope = scope_model(objects=objects, **misspelt)
+    assert (built[0].filename, built[0].lineno) == (__file__, line)
+    assert name not in scope.model_dump()
+    with pytest.warns(FutureWarning, match=name) as validated:
+        line = _next_line()
+        scope_model.model_validate({"objects": objects, **misspelt})
+    assert (validated[0].filename, validated[0].lineno) == (__file__, line)
+
+
+def test_a_scope_with_only_its_own_keys_does_not_warn() -> None:
+    from xmemory import ReadScope
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        WriteScope(objects=[ScopeObject(type="Person", key={"name": "Bob"})], mode="drop", relations_scope="any_end")
+        ReadScope.model_validate(
+            {"objects": [{"type": "Person", "key": {"name": "Bob"}}], "relations_scope": "all_relations"}
+        )
+
+
+def test_a_scope_warns_about_a_key_it_does_not_define_in_any_mapping() -> None:
+    """Pydantic takes any mapping, so one that is not a ``dict`` is checked too."""
+    from xmemory import ReadScope
+
+    objects = [{"type": "Person", "key": {"name": "Bob"}}]
+    with pytest.warns(FutureWarning, match="relation_scope"):
+        WriteScope.model_validate(UserDict({"objects": objects, "relation_scope": "any_end"}))
+    with pytest.warns(FutureWarning, match="relation_scope"):
+        ReadScope.model_validate(MappingProxyType({"objects": objects, "relation_scope": "all_relations"}))
+
+
+def test_a_scope_that_is_not_a_mapping_is_refused_by_validation() -> None:
+    with pytest.raises(pydantic.ValidationError):
+        WriteScope.model_validate(5)
+
+
+def test_a_scope_subclass_is_not_warned_about_a_key_it_takes() -> None:
+    """A key a subclass takes by alias, by name where it allows that, or keeps as an extra is not warned about."""
+    objects = [ScopeObject(type="Person", key={"name": "Bob"})]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert _AliasedScope.model_validate({"targets": objects}).objects == objects
+        assert _AliasedScopeByName.model_validate({"objects": objects}).objects == objects
+        assert _OpenScope.model_validate({"objects": objects, "note": "kept"}).model_extra == {"note": "kept"}
+
+
+def test_a_scope_subclass_warns_about_a_field_name_its_alias_replaces() -> None:
+    """Without ``populate_by_name`` pydantic drops a value given under the name of a field that has an alias."""
+    objects = [ScopeObject(type="Person", key={"name": "Bob"})]
+    with pytest.warns(FutureWarning, match="'objects'"):
+        assert _AliasedScope.model_validate({"targets": objects, "objects": []}).objects == objects
+
+
+def test_a_write_with_a_misspelt_scope_setting_warns_and_sends_the_scope_without_it(httpx_mock, client):
+    """A ``scope=`` mapping is checked the same way; the write still runs, with the setting's default."""
+    route = httpx_mock.post(f"/instances/{INSTANCE_ID}/write").mock(
+        return_value=httpx.Response(200, json=_api_ok([{"write_id": "w-1"}])),
+    )
+    misspelt = {"objects": [{"type": "Person", "key": {"name": "Alice Johnson"}}], "relation_scope": "any_end"}
+    with pytest.warns(FutureWarning, match="relation_scope") as warned:
+        line = _next_line()
+        client.instance(INSTANCE_ID).write("She is a surgeon now.", scope=misspelt)  # type: ignore[arg-type]
+    assert (warned[0].filename, warned[0].lineno) == (__file__, line)
+    assert json.loads(route.calls.last.request.content)["scope"] == {
+        "objects": [{"type": "Person", "key": {"key": {"name": "Alice Johnson"}}}],
+    }
+
+
+_MISSPELT_READ_SCOPE = {"objects": [{"type": "Person", "key": {"name": "Bob"}}], "relation_scope": "all_relations"}
+_READ_SCOPE_SENT = {"objects": [{"type": "Person", "key": {"key": {"name": "Bob"}}}], "relations_scope": "no_relations"}
+_READ_ANSWER = _api_ok([{"trace_id": "r-1", "reader_result": {"answer": "An engineer"}}])
+
+
+def test_a_read_with_a_misspelt_scope_setting_warns_and_sends_the_scope_without_it(httpx_mock, client):
+    """A read's ``scope=`` mapping is checked the same way, and the read runs without relations, its default."""
+    route = httpx_mock.post(f"/instances/{INSTANCE_ID}/read").mock(return_value=httpx.Response(200, json=_READ_ANSWER))
+    with pytest.warns(FutureWarning, match="relation_scope") as warned:
+        line = _next_line()
+        client.instance(INSTANCE_ID).read("Who is Bob?", scope=_MISSPELT_READ_SCOPE)  # type: ignore[arg-type]
+    assert (warned[0].filename, warned[0].lineno) == (__file__, line)
+    assert json.loads(route.calls.last.request.content)["scope"] == _READ_SCOPE_SENT
+
+
+async def test_an_async_read_with_a_misspelt_scope_setting_warns_and_sends_the_scope_without_it(
+    httpx_mock, async_client
+):
+    route = httpx_mock.post(f"/instances/{INSTANCE_ID}/read").mock(return_value=httpx.Response(200, json=_READ_ANSWER))
+    instance = async_client.instance(INSTANCE_ID)
+    with pytest.warns(FutureWarning, match="relation_scope") as warned:
+        line = _next_line()
+        await instance.read("Who is Bob?", scope=_MISSPELT_READ_SCOPE)  # type: ignore[arg-type]
+    assert (warned[0].filename, warned[0].lineno) == (__file__, line)
+    assert json.loads(route.calls.last.request.content)["scope"] == _READ_SCOPE_SENT
 
 
 def test_write_relations_scope_is_public() -> None:

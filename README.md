@@ -417,7 +417,13 @@ result = inst.read(
 Each `ScopeObject` names one object by its `type` plus its user-defined primary
 `key`, using the same field name(s) as your schema, with one entry per
 primary-key field. Only objects of a type that has a user-defined primary key
-can be scoped. Scoped reads compose with `read_mode`.
+can be scoped. Scoped reads compose with `read_mode`. `ReadScope` and
+`WriteScope` drop a key they do not define, such as a misspelt `relation_scope`,
+with a `FutureWarning` that names it, and the call runs with that setting's
+default. The warning points at your line, whether you built the scope or passed
+a mapping. Where warnings are turned into errors, such as with `-W error`, the
+call raises instead and sends nothing. A future major release will refuse such a
+key.
 
 #### Related types
 
@@ -573,10 +579,10 @@ contact already holds a link under a key of its own, as where each contact has
 one engagement, either that contact or the engagement it is linked to now has to
 be in the scope as well. In either setting the fields of a record outside the
 scope are never changed. Deleting a scoped record removes or clears its links,
-as each relation's `on_delete` says, and merging one into another scoped or new
-record moves its links there, except a link between the two, which is removed,
-and a link that clashes with one the surviving record already holds under the
-same key. Where each engagement has
+as the `on_delete` of the role it holds in each link says, and merging one
+into another scoped or new record moves its links there, except a link between
+the two, which is removed, and a link that clashes with one the surviving record
+already holds under the same key. Where each engagement has
 one contact, merging an engagement into one with a contact of its own keeps that
 contact and drops the other link. A link change the
 setting does not allow fails a reject-mode write; a drop-mode write skips it and
@@ -620,8 +626,12 @@ Things to know before reaching for it:
 
 #### What a delete reports
 
-Deleting a record never deletes the records linked to it. The relation's
-`on_delete` removes or clears each link, and the write lists those links under
+Deleting a record never deletes the records linked to it. The `on_delete` of the
+role the deleted record holds in each link decides what happens to that link:
+`cascade` removes it, and `nullify` clears only the deleted record's end of it,
+so a link of three or more records keeps its other ends. Either way, the deleted
+record is no longer linked to any of them. A role written without `on_delete`
+reads as `nullify`. The write lists those links under
 `changes["deleted"]["relations"]`; a link the same write also states may be
 reported under `relationship_outcomes` as well, or instead. A record whose last
 link of a relation was the deleted one is listed in
