@@ -1,12 +1,17 @@
 from __future__ import annotations
 
 import json
+import os
+import sys
 import warnings
+from collections.abc import Mapping
 from datetime import datetime
 from enum import Enum
 from typing import Any, Literal, NoReturn, Union
 
-from pydantic import BaseModel, Field, model_serializer, model_validator
+import pydantic
+import pydantic_core
+from pydantic import AliasChoices, AliasPath, BaseModel, Field, model_serializer, model_validator
 
 from xmemory._omit_unset import OmitsUnsetKeys
 
@@ -774,18 +779,51 @@ class ScopeObject(BaseModel):
         return {"type": self.type, "key": {"key": self.key}}
 
 
-def _warn_about_unknown_keys(model: type[BaseModel], data: Any) -> Any:
-    """Warn about each key of ``data`` that ``model`` does not define, and leave it for pydantic to drop as before."""
-    if isinstance(data, dict):
-        unknown = sorted(str(key) for key in data if key not in model.model_fields)
+# A frame from one of these directories is this client's or pydantic's, never the caller's.
+_LIBRARY_DIRS = tuple(os.path.dirname(path) + os.sep for path in (__file__, pydantic.__file__, pydantic_core.__file__))
+
+
+def _caller_stacklevel() -> int:
+    """The ``stacklevel`` that points a warning at the first frame outside this client and pydantic.
+
+    That is the caller's line whether it built the scope itself or passed a mapping to ``read`` or ``write``, so the
+    default filter shows the warning once per call site, not once per line inside the client.
+    """
+    frame = sys._getframe(1)  # the function that calls warnings.warn, which is stacklevel 1
+    level = 1
+    while frame.f_back is not None and frame.f_code.co_filename.startswith(_LIBRARY_DIRS):
+        frame = frame.f_back
+        level += 1
+    return level
+
+
+def _input_keys(model: type[BaseModel]) -> set[str]:
+    """The keys ``model`` takes: each field's name and its validation aliases, which include its ``alias``."""
+    keys: set[str] = set()
+    for name, field in model.model_fields.items():
+        keys.add(name)
+        aliases = field.validation_alias
+        for alias in aliases.choices if isinstance(aliases, AliasChoices) else [aliases]:
+            if isinstance(alias, str):
+                keys.add(alias)
+            elif isinstance(alias, AliasPath) and alias.path and isinstance(alias.path[0], str):
+                keys.add(alias.path[0])
+    return keys
+
+
+def _warn_on_unknown_scope_keys(model: type[BaseModel], data: Any) -> Any:
+    """Warn about each key of ``data`` that ``model`` does not take, and leave it for pydantic to drop as before."""
+    # A subclass that keeps or refuses extra keys says what happens to them itself; only a dropped key needs a warning.
+    if isinstance(data, Mapping) and model.model_config.get("extra") in (None, "ignore"):
+        known = _input_keys(model)
+        unknown = sorted(str(key) for key in data if key not in known)
         if unknown:
             # Only a warning: a call that sent such a key succeeded before, so refusing it waits for a major release.
-            # stacklevel 4 skips this function, the validator and pydantic's __init__ or model_validate.
             warnings.warn(
                 f"{model.__name__} ignores {', '.join(repr(key) for key in unknown)}: its settings are "
                 f"{', '.join(model.model_fields)}. A future major release will refuse a key it does not define.",
                 FutureWarning,
-                stacklevel=4,
+                stacklevel=_caller_stacklevel(),
             )
     return data
 
@@ -805,7 +843,7 @@ class ReadScope(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def _warn_about_unknown_keys(cls, data: Any) -> Any:
-        return _warn_about_unknown_keys(cls, data)
+        return _warn_on_unknown_scope_keys(cls, data)
 
 
 WriteScopeMode = Literal["reject", "drop"]
@@ -861,7 +899,7 @@ class WriteScope(OmitsUnsetKeys):
     @model_validator(mode="before")
     @classmethod
     def _warn_about_unknown_keys(cls, data: Any) -> Any:
-        return _warn_about_unknown_keys(cls, data)
+        return _warn_on_unknown_scope_keys(cls, data)
 
     # Each option's key is left out at its default, so a write that keeps it stays byte-identical to what this client
     # sent before the option existed. The server drops them from its own scope the same way.

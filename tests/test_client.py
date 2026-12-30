@@ -5,6 +5,8 @@ import json
 import warnings
 import re
 import uuid
+from collections import UserDict
+from types import MappingProxyType
 
 import httpx
 import pydantic
@@ -1837,12 +1839,44 @@ def test_a_scope_with_only_its_own_keys_does_not_warn() -> None:
         )
 
 
+def test_a_scope_warns_about_a_key_it_does_not_define_in_any_mapping() -> None:
+    """Pydantic takes any mapping, so one that is not a ``dict`` is checked too."""
+    from xmemory import ReadScope
+
+    objects = [{"type": "Person", "key": {"name": "Bob"}}]
+    with pytest.warns(FutureWarning, match="relation_scope"):
+        WriteScope.model_validate(UserDict({"objects": objects, "relation_scope": "any_end"}))
+    with pytest.warns(FutureWarning, match="relation_scope"):
+        ReadScope.model_validate(MappingProxyType({"objects": objects, "relation_scope": "all_relations"}))
+
+
+def test_a_scope_that_is_not_a_mapping_is_refused_by_validation() -> None:
+    with pytest.raises(pydantic.ValidationError):
+        WriteScope.model_validate(5)
+
+
+def test_a_scope_subclass_is_not_warned_about_a_key_it_takes() -> None:
+    """A key a subclass takes by alias, or keeps as an extra, is not dropped, so it is not warned about."""
+
+    class AliasedScope(WriteScope):
+        objects: list[ScopeObject] = pydantic.Field(alias="targets")
+
+    class OpenScope(WriteScope):
+        model_config = pydantic.ConfigDict(extra="allow")
+
+    objects = [ScopeObject(type="Person", key={"name": "Bob"})]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert AliasedScope.model_validate({"targets": objects}).objects == objects
+        assert OpenScope.model_validate({"objects": objects, "note": "kept"}).model_extra == {"note": "kept"}
+
+
 def test_a_write_with_a_misspelt_scope_setting_warns_and_sends_the_scope_without_it(httpx_mock, client):
     """A ``scope=`` mapping is checked the same way; the write still runs, with the setting's default."""
     route = httpx_mock.post(f"/instances/{INSTANCE_ID}/write").mock(
         return_value=httpx.Response(200, json=_api_ok([{"write_id": "w-1"}])),
     )
-    with pytest.warns(FutureWarning, match="relation_scope"):
+    with pytest.warns(FutureWarning, match="relation_scope") as warned:
         client.instance(INSTANCE_ID).write(
             "After her promotion she is a surgeon.",
             scope={  # type: ignore[arg-type]
@@ -1850,6 +1884,7 @@ def test_a_write_with_a_misspelt_scope_setting_warns_and_sends_the_scope_without
                 "relation_scope": "any_end",
             },
         )
+    assert warned[0].filename == __file__
     assert json.loads(route.calls.last.request.content)["scope"] == {
         "objects": [{"type": "Person", "key": {"key": {"name": "Alice Johnson"}}}],
     }
@@ -1863,8 +1898,9 @@ _READ_ANSWER = _api_ok([{"trace_id": "r-1", "reader_result": {"answer": "An engi
 def test_a_read_with_a_misspelt_scope_setting_warns_and_sends_the_scope_without_it(httpx_mock, client):
     """A read's ``scope=`` mapping is checked the same way, and the read runs without relations, its default."""
     route = httpx_mock.post(f"/instances/{INSTANCE_ID}/read").mock(return_value=httpx.Response(200, json=_READ_ANSWER))
-    with pytest.warns(FutureWarning, match="relation_scope"):
+    with pytest.warns(FutureWarning, match="relation_scope") as warned:
         client.instance(INSTANCE_ID).read("Who is Bob?", scope=_MISSPELT_READ_SCOPE)  # type: ignore[arg-type]
+    assert warned[0].filename == __file__
     assert json.loads(route.calls.last.request.content)["scope"] == _READ_SCOPE_SENT
 
 
@@ -1872,11 +1908,12 @@ async def test_an_async_read_with_a_misspelt_scope_setting_warns_and_sends_the_s
     httpx_mock, async_client
 ):
     route = httpx_mock.post(f"/instances/{INSTANCE_ID}/read").mock(return_value=httpx.Response(200, json=_READ_ANSWER))
-    with pytest.warns(FutureWarning, match="relation_scope"):
+    with pytest.warns(FutureWarning, match="relation_scope") as warned:
         await async_client.instance(INSTANCE_ID).read(
             "Who is Bob?",
             scope=_MISSPELT_READ_SCOPE,  # type: ignore[arg-type]
         )
+    assert warned[0].filename == __file__
     assert json.loads(route.calls.last.request.content)["scope"] == _READ_SCOPE_SENT
 
 

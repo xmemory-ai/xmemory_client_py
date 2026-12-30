@@ -7,16 +7,19 @@ All notable changes to `xmemory-ai` are documented here.
 ### Changed
 
 - `ReadScope` and `WriteScope` warn with a `FutureWarning` that names a key they
-  do not define, whether built directly or given as a `scope=` mapping. 2.1.0
-  dropped such a key without a word, so a misspelt setting, such as
-  `relation_scope="any_end"`, ran the call with the default. The key is still
-  dropped and the call still runs as before; a future major release will refuse
-  it.
+  do not define, whether built directly or given as a `scope=` mapping of any
+  kind, and the warning points at the caller's line. 2.1.0 dropped such a key
+  without a word, so a misspelt setting, such as `relation_scope="any_end"`, ran
+  the call with the default. The key is still dropped and the call runs as
+  before, except where warnings are turned into errors (`-W error`, or pytest's
+  `filterwarnings = error`): there the call raises and sends nothing. A future
+  major release will refuse such a key.
 - Docs: the README and the `write` docstrings say that the `on_delete` of the
   role the deleted record holds in each link decides what happens to that link:
-  `cascade` removes it, `nullify` clears the deleted record's end of it, and
-  either way that link no longer links any of its records. A role without one
-  reads as `nullify`.
+  `cascade` removes it, and `nullify` clears only the deleted record's end of
+  it, so a link of three or more records keeps its other ends. Either way, the
+  deleted record is no longer linked to any of them. A role without one reads as
+  `nullify`.
 
 ## 2.1.0
 
@@ -34,9 +37,10 @@ All notable changes to `xmemory-ai` are documented here.
 
 - `WriteScope` accepts only `"all_ends"` or `"any_end"` for `relations_scope`
   and refuses any other value with a validation error. 2.0.2 dropped whatever
-  `relations_scope` it was given, such as a read scope's `"all_relations"`.
-  That value never changed what a write did, so no write that worked changes:
-  this is a tightening, not a breaking change.
+  `relations_scope` it was given, such as a read scope's `"all_relations"`, so a
+  write whose scope carried such a value, for example a scope shared with a
+  read, ran on 2.0.2 and is refused from 2.1.0. Leave the setting out, or use
+  `"all_ends"` or `"any_end"`.
 
 ## 2.0.2
 
