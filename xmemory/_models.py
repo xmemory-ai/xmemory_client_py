@@ -798,16 +798,29 @@ def _caller_stacklevel() -> int:
 
 
 def _input_keys(model: type[BaseModel]) -> set[str]:
-    """The keys ``model`` takes: each field's name and its validation aliases, which include its ``alias``."""
+    """The keys ``model`` takes: each field's validation aliases, which include its ``alias``, and its name.
+
+    A field with an alias takes its name too only where the model allows it, as pydantic does; otherwise pydantic drops
+    a value given under the name, so it is warned about like any other key the model does not take.
+    """
+    config = model.model_config
+    # pydantic 2.11 split ``populate_by_name`` into ``validate_by_name`` and ``validate_by_alias``.
+    by_name = config.get("validate_by_name", config.get("populate_by_name", False))
+    by_alias = config.get("validate_by_alias", True)
     keys: set[str] = set()
     for name, field in model.model_fields.items():
-        keys.add(name)
-        aliases = field.validation_alias
-        for alias in aliases.choices if isinstance(aliases, AliasChoices) else [aliases]:
+        aliases: set[str] = set()
+        validation_alias = field.validation_alias
+        choices = validation_alias.choices if isinstance(validation_alias, AliasChoices) else [validation_alias]
+        for alias in choices:
             if isinstance(alias, str):
-                keys.add(alias)
+                aliases.add(alias)
             elif isinstance(alias, AliasPath) and alias.path and isinstance(alias.path[0], str):
-                keys.add(alias.path[0])
+                aliases.add(alias.path[0])
+        if by_alias:
+            keys |= aliases
+        if by_name or not aliases:
+            keys.add(name)
     return keys
 
 
